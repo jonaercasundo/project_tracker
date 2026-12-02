@@ -76,7 +76,10 @@
             @endif
         </details>
 
-        <section id="monitoring-projects" class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="projects-heading">
+        <section id="monitoring-projects" class="relative overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-labelledby="projects-heading">
+            <div id="monitoring-loading-progress" class="monitoring-progress monitoring-progress--top" role="progressbar" aria-label="Loading operational progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+                <div id="monitoring-loading-progress-bar" class="monitoring-progress__bar"></div>
+            </div>
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
                 <div>
                     <h2 id="projects-heading" class="font-bold text-slate-900">Operational pipeline</h2>
@@ -101,9 +104,6 @@
                 </div>
             </div>
             <p id="monitoring-loading-status" role="status" class="px-5 py-3 text-sm text-slate-500">{{ isset($filters['project_id']) ? 'Operational Progress' : 'Choose a project above to load operational progress.' }}</p>
-            <div id="monitoring-loading-progress" class="monitoring-progress mx-5 mb-3" role="progressbar" aria-label="Loading operational progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
-                <div id="monitoring-loading-progress-bar" class="monitoring-progress__bar"></div>
-            </div>
             <div id="monitoring-table" class="overflow-x-auto">
                 @include('operation.delivery.partials.monitoring-projects', ['report' => $report])
             </div>

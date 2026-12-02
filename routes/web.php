@@ -59,6 +59,7 @@ use App\Http\Controllers\ProjectFinancialPlanController;
 use App\Http\Controllers\ProjectItemController;
 use App\Http\Controllers\ProjectLotController;
 use App\Http\Controllers\ProjectPackageController;
+use App\Http\Controllers\ProjectSchoolImportController;
 use App\Http\Controllers\PublicProductController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RoleAccessPermissionController;
@@ -390,6 +391,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::post('/projects/filter', [ProjectController::class, 'filter'])
             ->name('projects.filter');
         Route::get('/projects/{project:project_id}/schools-data', [ProjectController::class, 'schoolsData'])->name('projects.schools-data');
+        Route::post('/projects/{project:project_id}/schools/import/preview', [ProjectSchoolImportController::class, 'preview'])->middleware('throttle:10,1')->name('projects.schools-import.preview');
+        Route::post('/projects/{project:project_id}/schools/import/attach', [ProjectSchoolImportController::class, 'attach'])->middleware('throttle:20,1')->name('projects.schools-import.attach');
         Route::get('/projects/{project:project_id}/items-data', [ProjectController::class, 'itemsData'])->name('projects.items-data');
         Route::get('/projects/{project:project_id}/packages-data', [ProjectController::class, 'packagesData'])->name('projects.packages-data');
         Route::get('/projects/{project:project_id}/lots-data', [ProjectController::class, 'lotsData'])->name('projects.lots-data');

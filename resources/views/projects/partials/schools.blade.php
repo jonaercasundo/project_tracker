@@ -1,4 +1,4 @@
-<div id="schools" data-project-detail="schools" data-endpoint="{{ route('projects.schools-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-lazy="true" class="tab-content hidden space-y-6">
+<div id="schools" data-project-detail="schools" data-endpoint="{{ route('projects.schools-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-school-preview-endpoint="{{ route('projects.schools-import.preview', $project) }}" data-school-attach-endpoint="{{ route('projects.schools-import.attach', $project) }}" data-lazy="true" class="tab-content hidden space-y-6">
 
                 {{-- ===================================================== --}}
                 {{-- HEADER --}}
@@ -58,6 +58,35 @@
                     </div>
 
                 </div>
+
+                <section id="schoolUploadPanel" class="hidden rounded-2xl border border-blue-200 bg-white p-5 shadow-sm" aria-labelledby="schoolUploadTitle">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <h3 id="schoolUploadTitle" class="text-base font-extrabold text-slate-900">Add schools to this project</h3>
+                            <p class="mt-1 text-sm text-slate-500">Enter School IDs or upload a PDF list. We’ll match the document by School ID, then by school name and location.</p>
+                        </div>
+                        <button type="button" id="closeSchoolUpload" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close school upload">✕</button>
+                    </div>
+                    <form id="schoolUploadForm" class="mt-4 space-y-4" enctype="multipart/form-data">
+                        <div>
+                            <label for="schoolUploadIds" class="mb-1.5 block text-xs font-bold text-slate-600">School IDs</label>
+                            <textarea id="schoolUploadIds" name="school_ids" rows="3" placeholder="Enter one or more IDs, separated by spaces, commas, or new lines" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"></textarea>
+                        </div>
+                        <div class="text-center text-xs font-semibold uppercase tracking-wide text-slate-400">or upload a document</div>
+                        <div>
+                            <label for="schoolUploadFile" class="mb-1.5 block text-xs font-bold text-slate-600">PDF school list</label>
+                            <input id="schoolUploadFile" name="file" type="file" accept="application/pdf,.pdf" class="block w-full rounded-xl border border-slate-200 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-slate-700">
+                            <p class="mt-1 text-xs text-slate-500">Scanned PDFs are supported. Review matches before adding them.</p>
+                        </div>
+                        <p id="schoolUploadStatus" class="hidden text-sm" role="status" aria-live="polite"></p>
+                        <div id="schoolUploadMatches" class="hidden max-h-64 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3"></div>
+                        <div class="flex flex-wrap justify-end gap-2">
+                            <button type="button" id="cancelSchoolUpload" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+                            <button type="submit" id="previewSchoolUpload" class="rounded-xl bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">Find schools</button>
+                            <button type="button" id="confirmSchoolUpload" class="hidden rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700">Add matched schools</button>
+                        </div>
+                    </form>
+                </section>
 
 
                 {{-- ===================================================== --}}
@@ -810,5 +839,3 @@
             {{-- ========================================================= --}}
             {{-- LOTS --}}
             {{-- ========================================================= --}}
-
-            

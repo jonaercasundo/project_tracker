@@ -130,6 +130,28 @@ function projectDetailsFixtures(): void
     ]);
 }
 
+it('previews School ID matches and only attaches unassigned schools to the selected project', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    DB::table('school')->insert([
+        'school_id' => '004', 'school_name' => 'Available School', 'project_id' => null,
+        'municipality' => 'Town D', 'division' => 'D', 'region' => 'North',
+    ]);
+
+    $this->postJson(route('projects.schools-import.preview', ['project' => 1]), ['school_ids' => "004\n002\nmissing"])
+        ->assertOk()->assertJsonPath('schools.0.status', 'matched')
+        ->assertJsonPath('schools.0.school_name', 'Available School')
+        ->assertJsonPath('schools.1.status', 'assigned_elsewhere')
+        ->assertJsonPath('schools.2.status', 'not_found');
+
+    $this->postJson(route('projects.schools-import.attach', ['project' => 1]), ['school_ids' => ['004', '002', 'missing']])
+        ->assertOk()->assertJsonPath('added', 1)->assertJsonPath('already_added', 0);
+
+    $this->assertDatabaseHas('school', ['school_id' => '004', 'project_id' => 1]);
+    $this->assertDatabaseHas('school', ['school_id' => '002', 'project_id' => 2]);
+    $this->assertDatabaseHas('school', ['school_id' => '003', 'project_id' => 2]);
+});
+
 function projectBiddingEvidenceFixtures(bool $withEvidence = true): void
 {
     Schema::create('project_information', function (Blueprint $table): void {

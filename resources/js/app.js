@@ -9,6 +9,7 @@ import './billing-scanner.js';
 import './billing-preparation.js';
 import './searchable-project-dropdown.js';
 import './project-details.js';
+import './project-school-import.js';
 import './mi-product-edit.js';
 import './mi-product-catalog-view.js';
 import './ai-assistant.js';

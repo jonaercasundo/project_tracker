@@ -69,7 +69,7 @@
         </div>
     </section>
     <section class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-semibold text-slate-900">Lots, key stages & school assignments</h2><p class="mt-1 text-xs text-slate-500">Create lots, configure school packages, or add manual delivery destinations.</p></div><button type="button" data-bidding-action="add-lot" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">+ Add lot</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-semibold text-slate-900">Lots, key stages & school assignments</h2><p class="mt-1 text-xs text-slate-500">Create lots and packages, then assign schools with bulk IDs or a masterlist upload.</p></div><button type="button" data-bidding-action="add-lot" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">+ Add lot</button></div>
         <div data-bidding-lots data-collection="lots" data-name-prefix="lots" class="space-y-4">
             @foreach($formLots as $index => $lot)
                 @continue(!is_array($lot))

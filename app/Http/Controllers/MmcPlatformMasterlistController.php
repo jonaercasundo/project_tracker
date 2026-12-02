@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -165,6 +166,73 @@ class MmcPlatformMasterlistController extends Controller
         return redirect()
             ->route('integrations.mmc-platform.masterlist', ['program_id' => $snapshot->program_id])
             ->with('returnedToOfficeAtUpdate', $message);
+    }
+
+    public function syncDeliveredToDeliveryDatabase(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'program_id' => ['required', 'string', 'max:255'],
+        ]);
+        abort_unless(Schema::hasTable('deliveries'), 503, 'The Delivery database is not available.');
+
+        $companyId = (int) $request->user()->currentCompany()->getKey();
+        $snapshot = DB::table('mmc_platform_project_syncs')
+            ->where('company_id', $companyId)
+            ->where('program_id', $validated['program_id'])
+            ->first(['program_id', 'tracker_project_id']);
+        abort_if($snapshot === null, 404);
+        abort_if($snapshot->tracker_project_id === null, 422, 'Assign this program to a Tracker project before syncing delivery status.');
+
+        $requiredColumns = ['project_id', 'school_id', 'dr_no', 'status'];
+        foreach ($requiredColumns as $column) {
+            abort_unless(Schema::hasColumn('deliveries', $column), 503, "The Delivery database is missing the {$column} field.");
+        }
+
+        $updatedCount = 0;
+        DB::table('mmc_platform_masterlist_records')
+            ->where('company_id', $companyId)
+            ->where('tracker_project_id', $snapshot->tracker_project_id)
+            ->where('source_program_id', $snapshot->program_id)
+            ->whereNotNull('returned_to_office_at')
+            ->where('returned_to_office_at', '<>', '')
+            ->whereNotNull('school_id')
+            ->whereNotNull('dr_no')
+            ->orderBy('id')
+            ->chunk(200, function ($records) use ($snapshot, &$updatedCount): void {
+                $recordsByDeliveryDate = $records->groupBy(function (object $record): ?string {
+                    try {
+                        return Carbon::parse($record->returned_to_office_at)->toDateString();
+                    } catch (\Throwable) {
+                        return null;
+                    }
+                })->except([null]);
+
+                foreach ($recordsByDeliveryDate as $deliveryDate => $dateRecords) {
+                    $deliveryQuery = DB::table('deliveries')
+                        ->where('project_id', $snapshot->tracker_project_id)
+                        ->where(function ($query) use ($dateRecords): void {
+                            foreach ($dateRecords as $record) {
+                                $query->orWhere(function ($match) use ($record): void {
+                                    $match->where('school_id', $record->school_id)
+                                        ->where('dr_no', $record->dr_no);
+                                });
+                            }
+                        });
+
+                    $changes = ['status' => 'delivered'];
+                    if (Schema::hasColumn('deliveries', 'delivered_date')) {
+                        $changes['delivered_date'] = $deliveryDate;
+                    }
+
+                    $updatedCount += $deliveryQuery->update($changes);
+                }
+            });
+
+        $message = "Synced {$updatedCount} Delivery record(s) as delivered from Returned to Office At dates.";
+
+        return redirect()
+            ->route('integrations.mmc-platform.masterlist', ['program_id' => $snapshot->program_id])
+            ->with('deliveryStatusSync', $message);
     }
 
     public function index(Request $request): View

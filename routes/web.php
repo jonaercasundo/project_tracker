@@ -125,6 +125,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::post('/integrations/mmc-platform/masterlist/returned-to-office-at', [MmcPlatformMasterlistController::class, 'updateReturnedToOfficeAt'])
         ->middleware(['company.context:MMC', 'role:user,Administrator'])
         ->name('integrations.mmc-platform.masterlist.returned-to-office-at');
+    Route::post('/integrations/mmc-platform/masterlist/sync-delivered', [MmcPlatformMasterlistController::class, 'syncDeliveredToDeliveryDatabase'])
+        ->middleware(['company.context:MMC', 'role:user,Administrator', 'throttle:3,1,mmc-platform-delivery-sync:'])
+        ->name('integrations.mmc-platform.masterlist.sync-delivered');
     Route::post('/integrations/mmc-platform/masterlist/sync', [MmcPlatformMasterlistController::class, 'sync'])
         ->middleware(['company.context:MMC', 'role:user,Administrator', 'throttle:3,1,mmc-platform-sync:'])
         ->name('integrations.mmc-platform.masterlist.sync');

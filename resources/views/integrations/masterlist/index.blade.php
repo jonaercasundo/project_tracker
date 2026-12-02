@@ -85,6 +85,24 @@
                     </p>
                 </section>
 
+                <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4">
+                    <div>
+                        <h2 class="text-sm font-semibold text-slate-900">Sync delivered status to Delivery</h2>
+                        <p class="mt-1 text-sm text-slate-600">Mark matching DR and School records as delivered when Returned to Office At has a date.</p>
+                    </div>
+                    <form method="POST" action="{{ route('integrations.mmc-platform.masterlist.sync-delivered') }}" onsubmit="return confirm('Mark matching DR and School records as delivered in the Delivery database?')">
+                        @csrf
+                        <input type="hidden" name="program_id" value="{{ $snapshot->program_id }}">
+                        <button type="submit" @disabled($snapshot->tracker_project_id === null) class="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M16.704 5.29a1 1 0 0 1 .006 1.414l-7.2 7.26a1 1 0 0 1-1.42.008L3.3 9.28a1 1 0 0 1 1.4-1.428l4.08 4 6.51-6.556a1 1 0 0 1 1.414-.006Z" clip-rule="evenodd"/></svg>
+                            Sync delivered status
+                        </button>
+                    </form>
+                    @if (session('deliveryStatusSync'))
+                        <p role="status" class="w-full rounded-lg border border-emerald-200 bg-white px-4 py-3 text-sm text-emerald-800">{{ session('deliveryStatusSync') }}</p>
+                    @endif
+                </section>
+
                 <section x-data="{ open: @js($errors->has('school_ids') || $errors->has('returned_to_office_at') || session()->has('returnedToOfficeAtUpdate')) }" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>

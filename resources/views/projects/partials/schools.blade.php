@@ -63,7 +63,7 @@
                     <div class="flex items-start justify-between gap-4">
                         <div>
                             <h3 id="schoolUploadTitle" class="text-base font-extrabold text-slate-900">Add schools to this project</h3>
-                            <p class="mt-1 text-sm text-slate-500">Enter School IDs or upload a PDF list. We’ll match the document by School ID, then by school name and location.</p>
+                            <p class="mt-1 text-sm text-slate-500">Enter School IDs or upload a PDF. The AI reader checks text and scanned pages, then matches by School ID or by a unique school name and location.</p>
                         </div>
                         <button type="button" id="closeSchoolUpload" class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close school upload">✕</button>
                     </div>
@@ -76,7 +76,7 @@
                         <div>
                             <label for="schoolUploadFile" class="mb-1.5 block text-xs font-bold text-slate-600">PDF school list</label>
                             <input id="schoolUploadFile" name="file" type="file" accept="application/pdf,.pdf" class="block w-full rounded-xl border border-slate-200 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-4 file:py-2.5 file:text-xs file:font-bold file:text-slate-700">
-                            <p class="mt-1 text-xs text-slate-500">Scanned PDFs are supported. Review matches before adding them.</p>
+                            <p class="mt-1 text-xs text-slate-500">AI reads searchable and scanned PDFs. Review every match before adding schools.</p>
                         </div>
                         <p id="schoolUploadStatus" class="hidden text-sm" role="status" aria-live="polite"></p>
                         <div id="schoolUploadMatches" class="hidden max-h-64 space-y-2 overflow-y-auto rounded-xl border border-slate-200 p-3"></div>

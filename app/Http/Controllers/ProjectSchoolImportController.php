@@ -2,16 +2,20 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AiActivity;
 use App\Models\Project;
 use App\Models\School;
+use App\Services\AiProviderConfiguration;
+use App\Services\OpenAiResponsesClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\Process\Process;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class ProjectSchoolImportController extends Controller
 {
-    public function preview(Request $request, Project $project): JsonResponse
+    public function preview(Request $request, Project $project, AiProviderConfiguration $configuration, OpenAiResponsesClient $client): JsonResponse
     {
         $validated = $request->validate([
             'school_ids' => ['required_without:file', 'nullable', 'string', 'max:20000'],
@@ -19,7 +23,47 @@ class ProjectSchoolImportController extends Controller
         ]);
 
         if ($request->hasFile('file')) {
-            $sourceRows = $this->extractSchools($request->file('file')->getRealPath());
+            abort_unless($configuration->isEnabled(), 503, 'AI document reading is disabled. Ask an administrator to enable AI Provider Settings.');
+            $apiKey = $configuration->apiKey();
+            abort_if($apiKey === null, 503, 'OpenAI is not configured. Add an OpenAI key in AI Provider Settings to read school documents.');
+            abort_if($configuration->monthlyLimitReached(), 429, 'The system monthly AI token limit has been reached.');
+
+            $file = $request->file('file');
+            $fileData = 'data:application/pdf;base64,'.base64_encode(file_get_contents($file->getRealPath()));
+            try {
+                $response = $client->readSchoolDocument($apiKey, $configuration->model(), $file->getClientOriginalName(), $fileData);
+            } catch (\Throwable $exception) {
+                Log::warning('AI school document reading failed.', ['exception' => $exception::class]);
+                $this->recordActivity($request, $configuration, 'failed');
+
+                return response()->json(['message' => 'The AI service could not read this PDF. Check AI Provider Settings or try a clearer document.'], 502);
+            }
+            if (! $response->successful()) {
+                Log::warning('AI school document request was rejected.', ['status' => $response->status(), 'request_id' => $response->header('x-request-id')]);
+                $this->recordActivity($request, $configuration, 'failed');
+
+                return response()->json(['message' => 'The AI service could not read this PDF. Check AI Provider Settings or try again later.'], 502);
+            }
+
+            $text = collect($response->json('output', []))
+                ->where('type', 'message')->flatMap(fn (array $message): array => $message['content'] ?? [])
+                ->first(fn (array $content): bool => ($content['type'] ?? null) === 'output_text')['text'] ?? null;
+            $extracted = is_string($text) ? json_decode($text, true) : null;
+            if (! is_array($extracted) || ! is_array($extracted['schools'] ?? null)) {
+                $this->recordActivity($request, $configuration, 'failed');
+
+                return response()->json(['message' => 'The AI could not identify a school list in this PDF. Try a clearer document.'], 422);
+            }
+            $sourceRows = collect($extracted['schools'])->filter(fn (mixed $row): bool => is_array($row))->take(501)->map(function (array $row): array {
+                $normalized = [];
+                foreach (['School ID', 'School Name', 'Municipality', 'Division', 'Region'] as $field) {
+                    $value = $row[$field] ?? '';
+                    $normalized[$field] = is_scalar($value) ? mb_substr(trim((string) $value), 0, 255) : '';
+                }
+
+                return $normalized;
+            })->all();
+            $this->recordActivity($request, $configuration, 'completed', $response->json('usage.input_tokens'), $response->json('usage.output_tokens'), $configuration->model(), $response->header('x-request-id'));
         } else {
             $ids = array_values(array_unique(preg_split('/[,;\s]+/u', trim($validated['school_ids'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: []));
             if (count($ids) > 500) {
@@ -39,9 +83,13 @@ class ProjectSchoolImportController extends Controller
         $seenSchoolIds = [];
         foreach ($sourceRows as $sourceRow) {
             $school = null;
+            $matchedBy = null;
             $schoolId = trim((string) ($sourceRow['School ID'] ?? ''));
             if ($schoolId !== '') {
                 $school = School::query()->whereKey($schoolId)->first();
+                if ($school !== null) {
+                    $matchedBy = 'school_id';
+                }
             }
             if ($school === null && trim((string) ($sourceRow['School Name'] ?? '')) !== '') {
                 $matches = School::query()->where('school_name', trim((string) $sourceRow['School Name']))
@@ -51,6 +99,7 @@ class ProjectSchoolImportController extends Controller
                     ->limit(2)->get();
                 if ($matches->count() === 1) {
                     $school = $matches->first();
+                    $matchedBy = 'location';
                 }
             }
 
@@ -71,6 +120,7 @@ class ProjectSchoolImportController extends Controller
                 'division' => $school?->division ?? ($sourceRow['Division'] ?? ''),
                 'region' => $school?->region ?? ($sourceRow['Region'] ?? ''),
                 'status' => $status,
+                'matched_by' => $matchedBy,
                 'selectable' => $status === 'matched',
             ];
         }
@@ -93,26 +143,20 @@ class ProjectSchoolImportController extends Controller
         return response()->json(['added' => $updated, 'already_added' => $alreadyAdded]);
     }
 
-    /** @return list<array<string, mixed>> */
-    private function extractSchools(string $pdfPath): array
+    private function recordActivity(Request $request, AiProviderConfiguration $configuration, string $status, ?int $inputTokens = null, ?int $outputTokens = null, ?string $model = null, ?string $requestId = null): void
     {
-        $python = PHP_OS_FAMILY === 'Windows' ? base_path('venv\\Scripts\\python.exe') : base_path('venv/bin/python');
-        $script = base_path(PHP_OS_FAMILY === 'Windows' ? 'python\\extract_pdf.py' : 'python/extract_pdf.py');
-        $process = new Process([$python, $script, $pdfPath]);
-        $process->setTimeout(600);
-        $process->setIdleTimeout(600);
-        $process->run();
-
-        if (! $process->isSuccessful()) {
-            report(new \RuntimeException('School PDF extraction failed.'));
-            abort(422, 'The PDF could not be read. Upload a searchable or scanned school list and try again.');
+        if (! Schema::hasTable('ai_activity_logs')) {
+            return;
         }
-
-        $output = json_decode($process->getOutput(), true);
-        if (! is_array($output) || ($output['status'] ?? null) !== 'success' || ! is_array($output['schools'] ?? null)) {
-            abort(422, 'The PDF did not contain a readable school list.');
-        }
-
-        return $output['schools'];
+        $company = $request->user()?->currentCompany();
+        AiActivity::query()->create([
+            'user_id' => $request->user()?->getAuthIdentifier(),
+            'company_id' => $company?->getKey(),
+            'model' => $model ?? $configuration->model(),
+            'request_id' => $requestId,
+            'input_tokens' => $inputTokens,
+            'output_tokens' => $outputTokens,
+            'status' => $status,
+        ]);
     }
 }

@@ -10,6 +10,30 @@ use RuntimeException;
 
 class OpenAiResponsesClient
 {
+    public function readSchoolDocument(string $apiKey, string $model, string $filename, string $fileData): Response
+    {
+        $prompt = 'Read this school-list PDF and return a JSON object with one key, schools, containing an array of rows. Each row may contain only School ID, School Name, Municipality, Division, and Region as string values. Copy text as printed. Preserve leading zeroes in IDs. Never infer a missing ID, school name, or location; use an empty string when unreadable. Include rows only when at least a School ID or School Name is visible. Exclude titles, headers, totals, and notes. Do not merge different schools.';
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'max_output_tokens' => 8000,
+            'text' => ['format' => ['type' => 'json_object']],
+            'input' => [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'input_text', 'text' => $prompt],
+                    ['type' => 'input_file', 'filename' => $filename, 'file_data' => $fileData, 'detail' => 'high'],
+                ],
+            ]],
+        ];
+
+        try {
+            return $this->request($apiKey)->acceptJson()->post('https://api.openai.com/v1/responses', $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('The OpenAI school-document connection failed.');
+        }
+    }
+
     public function stream(string $apiKey, array $payload): Response
     {
         try {

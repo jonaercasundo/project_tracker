@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         else payload.append('school_ids', idsField.value);
 
         previewButton.disabled = true;
-        showStatus(fileField.files.length ? 'Reading the school list…' : 'Finding schools…');
+        showStatus(fileField.files.length ? 'AI is reading the PDF and finding schools…' : 'Finding schools…');
         matches.replaceChildren();
         matches.classList.add('hidden');
         confirmButton.classList.add('hidden');
@@ -91,7 +91,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 location.textContent = [school.municipality, school.division, school.region].filter(Boolean).join(' · ') || 'Location not provided';
                 const label = document.createElement('p');
                 label.className = school.selectable ? 'mt-1 text-xs font-semibold text-emerald-700' : 'mt-1 text-xs font-semibold text-amber-700';
-                label.textContent = ({ matched: 'Ready to add', already_added: 'Already in this project', assigned_elsewhere: 'Assigned to another project', not_found: 'No unique school match found', duplicate: 'Duplicate row in this document' })[school.status] ?? school.status;
+                const matchMethod = school.matched_by === 'school_id' ? 'School ID' : (school.matched_by === 'location' ? 'school name and location' : null);
+                label.textContent = school.status === 'matched'
+                    ? `Ready to add · matched by ${matchMethod}`
+                    : ({ already_added: 'Already in this project', assigned_elsewhere: 'Assigned to another project', not_found: 'No unique school match found', duplicate: 'Duplicate row in this document' })[school.status] ?? school.status;
                 details.append(title, location, label);
                 row.append(details);
                 matches.append(row);

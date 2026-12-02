@@ -11,7 +11,10 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -150,6 +153,37 @@ it('previews School ID matches and only attaches unassigned schools to the selec
     $this->assertDatabaseHas('school', ['school_id' => '004', 'project_id' => 1]);
     $this->assertDatabaseHas('school', ['school_id' => '002', 'project_id' => 2]);
     $this->assertDatabaseHas('school', ['school_id' => '003', 'project_id' => 2]);
+});
+
+it('uses the configured AI reader to extract school rows from PDF uploads', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    DB::table('school')->insert([
+        'school_id' => '004', 'school_name' => 'Available School', 'project_id' => null,
+        'municipality' => 'Town D', 'division' => 'D', 'region' => 'North',
+    ]);
+    config(['services.openai.key' => 'test-openai-key']);
+    Http::fake([
+        'api.openai.com/v1/responses' => Http::response([
+            'output' => [[
+                'type' => 'message',
+                'content' => [['type' => 'output_text', 'text' => json_encode(['schools' => [[
+                    'School ID' => '004', 'School Name' => 'Available School', 'Municipality' => 'Town D', 'Division' => 'D', 'Region' => 'North',
+                ]]])]],
+            ]],
+            'usage' => ['input_tokens' => 42, 'output_tokens' => 18],
+        ]),
+    ]);
+
+    $this->postJson(route('projects.schools-import.preview', ['project' => 1]), [
+        'file' => UploadedFile::fake()->create('school-list.pdf', 1, 'application/pdf'),
+    ])->assertOk()->assertJsonPath('schools.0.school_id', '004')
+        ->assertJsonPath('schools.0.status', 'matched')->assertJsonPath('schools.0.matched_by', 'school_id');
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.openai.com/v1/responses'
+        && $request['input'][0]['content'][1]['type'] === 'input_file'
+        && $request['input'][0]['content'][1]['detail'] === 'high'
+        && str_starts_with($request['input'][0]['content'][1]['file_data'], 'data:application/pdf;base64,'));
 });
 
 function projectBiddingEvidenceFixtures(bool $withEvidence = true): void

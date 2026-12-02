@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AiActivity;
+use App\Models\CatalogItem;
 use App\Models\Project;
 use App\Services\AiProviderConfiguration;
 use App\Services\OpenAiResponsesClient;
@@ -17,6 +18,61 @@ use Illuminate\Support\Facades\Schema;
 
 class ProjectItemsImportController extends Controller
 {
+    public function options(Request $request, Project $project): JsonResponse
+    {
+        $this->authorizeProjectUpdate($project);
+        $validated = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
+        $search = trim($validated['q'] ?? '');
+        $projectItems = collect();
+        $itemColumns = Schema::hasTable('item') ? Schema::getColumnListing('item') : [];
+        if (in_array('project_id', $itemColumns, true) && in_array('item_name', $itemColumns, true)) {
+            $itemQuery = DB::table('item')->where('project_id', $project->project_id);
+            if ($search !== '') {
+                $itemQuery->where(function ($query) use ($search, $itemColumns): void {
+                    $query->where('item_name', 'like', '%'.$search.'%');
+                    if (in_array('item_id', $itemColumns, true)) {
+                        $query->orWhere('item_id', 'like', '%'.$search.'%');
+                    }
+                });
+            }
+            $descriptionColumn = in_array('description', $itemColumns, true) ? 'description' : (in_array('item_description', $itemColumns, true) ? 'item_description' : null);
+            $typeColumn = in_array('item_type', $itemColumns, true) ? 'item_type' : (in_array('type', $itemColumns, true) ? 'type' : null);
+            $projectItems = $itemQuery->orderBy('item_name')->limit(10)->get()->map(fn (object $item): array => [
+                'id' => 'project-'.$item->item_id,
+                'item_id' => (string) $item->item_id,
+                'item_name' => $item->item_name,
+                'description' => $descriptionColumn !== null ? ($item->{$descriptionColumn} ?? '') : '',
+                'item_type' => $typeColumn !== null ? ($item->{$typeColumn} ?? '') : '',
+                'unit' => $item->unit ?? '',
+                'price' => (string) ($item->price ?? ''),
+                'supplier_price' => (string) ($item->supplier_price ?? ''),
+            ]);
+        }
+
+        $catalogQuery = CatalogItem::query()->where('active', true);
+        if ($search !== '') {
+            $catalogQuery->where(function ($query) use ($search): void {
+                $query->where('item_name', 'like', '%'.$search.'%')
+                    ->orWhere('item_id', 'like', '%'.$search.'%');
+            });
+        }
+        $catalogItems = $catalogQuery->orderBy('item_name')->limit(10)->get([
+            'item_id', 'item_name', 'description', 'unit', 'price', 'supplier_price',
+        ])->map(fn (CatalogItem $item): array => [
+            'id' => 'catalog-'.$item->item_id,
+            'item_id' => $item->item_id,
+            'item_name' => $item->item_name,
+            'description' => $item->description ?? '',
+            'item_type' => '',
+            'unit' => $item->unit ?? '',
+            'price' => (string) $item->price,
+            'supplier_price' => (string) $item->supplier_price,
+        ]);
+        $options = $projectItems->concat($catalogItems)->unique(fn (array $item): string => mb_strtolower($item['item_name']))->take(10)->values();
+
+        return response()->json(['options' => $options])->header('Cache-Control', 'private, no-store');
+    }
+
     public function store(Request $request, Project $project): JsonResponse
     {
         $this->authorizeProjectUpdate($project);

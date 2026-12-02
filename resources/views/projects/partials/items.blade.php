@@ -1,4 +1,4 @@
-<div id="items" data-project-detail="items" data-endpoint="{{ route('projects.items-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-item-store-endpoint="{{ route('projects.items.store', $project) }}" data-item-scan-endpoint="{{ route('projects.items.scan', $project) }}" data-lazy="true" class="tab-content hidden space-y-4">
+<div id="items" data-project-detail="items" data-endpoint="{{ route('projects.items-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-item-options-endpoint="{{ route('projects.items.options', $project) }}" data-item-store-endpoint="{{ route('projects.items.store', $project) }}" data-item-scan-endpoint="{{ route('projects.items.scan', $project) }}" data-lazy="true" class="tab-content hidden space-y-4">
 
                 {{-- HEADER --}}
                 <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">

@@ -1120,6 +1120,29 @@ it('deletes an unlinked project from the project directory', function () {
     $this->assertModelMissing($project);
 });
 
+it('prevents deleting projects in protected lifecycle statuses', function (string $status) {
+    $this->signInBiddingUser();
+    $project = Project::create([
+        'ref_no' => 'PROTECTED-'.strtoupper($status),
+        'project_name' => 'Protected project',
+        'agency' => 'Local Agency',
+        'contract_amount' => '500.00',
+        'ABC' => 600,
+        'status' => $status,
+        'start_date' => '2026-11-01',
+        'end_date' => '2027-01-01',
+    ]);
+
+    $this->delete(route('projects.destroy', $project))
+        ->assertRedirect(route('projects.index'))
+        ->assertSessionHas('error', 'Projects with a Completed, Ongoing, or Delivered status cannot be deleted.');
+
+    $this->assertModelExists($project);
+    $this->get(route('projects.index'))->assertOk()
+        ->assertSee('Projects with this status cannot be deleted.')
+        ->assertSee('cannot be deleted because its status is '.$status);
+})->with(['Completed', 'Ongoing', 'Delivered']);
+
 it('keeps implementation projects linked to bidding records', function () {
     $this->signInBiddingUser();
     $this->post(route('project.bidding.store'), completeAwardPayload($this))->assertRedirect()->assertSessionHasNoErrors();

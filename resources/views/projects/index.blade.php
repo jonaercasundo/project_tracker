@@ -235,18 +235,30 @@
                                     </svg>
                                     Edit
                                 </a>
-                                <form method="POST" action="{{ route('projects.destroy', $project) }}" onsubmit="return confirm('Delete this project? Projects with linked records cannot be deleted.')">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit"
-                                            class="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
-                                            aria-label="Delete {{ $project->project_name }}">
+                                @php($projectDeletionBlocked = in_array(mb_strtolower(trim((string) $project->status)), ['completed', 'ongoing', 'delivered'], true))
+                                @if($projectDeletionBlocked)
+                                    <button type="button" disabled title="Projects with this status cannot be deleted."
+                                            class="inline-flex cursor-not-allowed items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-400 opacity-60"
+                                            aria-label="{{ $project->project_name }} cannot be deleted because its status is {{ $project->status }}">
                                         <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-9 4h12m-10 0 .6 13h4.8L14 7M10 11v5m4-5v5" />
                                         </svg>
                                         Delete
                                     </button>
-                                </form>
+                                @else
+                                    <form method="POST" action="{{ route('projects.destroy', $project) }}" onsubmit="return confirm('Delete this project? Projects with linked records cannot be deleted.')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit"
+                                                class="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                                aria-label="Delete {{ $project->project_name }}">
+                                            <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 3h6m-9 4h12m-10 0 .6 13h4.8L14 7M10 11v5m4-5v5" />
+                                            </svg>
+                                            Delete
+                                        </button>
+                                    </form>
+                                @endif
                             <a href="{{ route('projects.show', $project) }}"
                                class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors inline-flex"
                                title="View Details" aria-label="View {{ $project->project_name }}">

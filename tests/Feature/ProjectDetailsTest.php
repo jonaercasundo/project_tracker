@@ -428,6 +428,22 @@ it('adds project items from manual entry and rejects oversized item batches', fu
     ])->assertUnprocessable();
 });
 
+it('returns active catalog matches for the searchable project item name dropdown', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    DB::table('items')->insert([
+        ['item_id' => 'SCALE-0001', 'code_prefix' => 'SCALE', 'item_name' => 'Digital scale', 'description' => 'Precision scale', 'unit' => 'Each', 'price' => 450, 'supplier_price' => 390, 'active' => true],
+        ['item_id' => 'SCALE-0002', 'code_prefix' => 'SCALE', 'item_name' => 'Platform scale', 'description' => null, 'unit' => 'Each', 'price' => 900, 'supplier_price' => 700, 'active' => false],
+    ]);
+
+    $this->getJson(route('projects.items.options', ['project' => 1, 'q' => 'digital']))
+        ->assertOk()->assertJsonCount(1, 'options')->assertJsonPath('options.0.item_name', 'Digital scale')
+        ->assertJsonPath('options.0.unit', 'Each')->assertJsonPath('options.0.price', '450.00');
+
+    $this->getJson(route('projects.items.options', ['project' => 1, 'q' => 'microscope']))
+        ->assertOk()->assertJsonPath('options.0.item_name', 'Microscope');
+});
+
 it('uses OCR to prefill an item row without requiring AI configuration', function () {
     projectDetailsUser();
     projectDetailsFixtures();
@@ -504,6 +520,88 @@ it('reports insufficient AI credits when the item document needs AI reading', fu
 
     $this->postJson(route('projects.items.scan', ['project' => 1]), [
         'file' => UploadedFile::fake()->create('item-list.pdf', 1, 'application/pdf'),
+    ])->assertStatus(429)->assertJsonPath('message', 'OpenAI API credits are insufficient to read this document. Ask an administrator to add API credits or use a funded OpenAI project.');
+});
+
+it('adds project packages manually and prevents mismatched lot and keystage assignments', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+
+    $this->postJson(route('projects.packages.store', ['project' => 1]), [
+        'packages' => [
+            ['package_num' => 8, 'lot_id' => 2, 'keystage_id' => 1, 'description' => 'Intermediate kits'],
+            ['package_num' => 9, 'lot_id' => 1, 'package_code' => 'PKG-009', 'package_type' => 'Science'],
+        ],
+    ])->assertCreated()->assertJsonPath('created', 2);
+
+    $this->assertDatabaseHas('package', ['package_num' => 8, 'lot_id' => 2, 'keystage_id' => 1]);
+    $this->assertDatabaseHas('package', ['package_num' => 9, 'lot_id' => 1]);
+
+    $this->postJson(route('projects.packages.store', ['project' => 1]), [
+        'packages' => [['package_num' => 10, 'lot_id' => 1, 'keystage_id' => 1]],
+    ])->assertUnprocessable();
+});
+
+it('uses OCR to prefill package rows without requiring AI configuration', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    $ocr = Mockery::mock(ProjectDocumentOcr::class);
+    $ocr->shouldReceive('extract')->once()->andReturn("Package Number: 8\nLot: Lot A\nKeystage: 2\nDescription: Science materials\nPackage Code: PKG-008");
+    $this->app->instance(ProjectDocumentOcr::class, $ocr);
+    config(['ai_assistant.enabled' => false, 'services.openai.key' => null]);
+
+    $this->postJson(route('projects.packages.scan', ['project' => 1]), [
+        'file' => UploadedFile::fake()->image('packages.png'),
+    ])->assertOk()->assertJsonPath('reader', 'ocr')->assertJsonPath('packages.0.package_num', '8')
+        ->assertJsonPath('packages.0.lot_name', 'Lot A')->assertJsonPath('packages.0.keystage_num', '2');
+
+    Http::assertNothingSent();
+});
+
+it('uses AI to read package rows when OCR cannot read package assignments', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    $ocr = Mockery::mock(ProjectDocumentOcr::class);
+    $ocr->shouldReceive('extract')->once()->andReturn('Packages and project details');
+    $this->app->instance(ProjectDocumentOcr::class, $ocr);
+    config(['services.openai.key' => 'test-openai-key']);
+    Http::fake([
+        'api.openai.com/v1/responses' => Http::response([
+            'output' => [[
+                'type' => 'message',
+                'content' => [['type' => 'output_text', 'text' => json_encode(['packages' => [
+                    ['package_num' => '8', 'lot_name' => 'Lot A', 'keystage_num' => '2', 'description' => 'Science materials'],
+                    ['package_num' => '9', 'lot_name' => 'Lot B', 'package_code' => 'PKG-009'],
+                ]])]],
+            ]],
+            'usage' => ['input_tokens' => 32, 'output_tokens' => 20],
+        ]),
+    ]);
+
+    $this->postJson(route('projects.packages.scan', ['project' => 1]), [
+        'file' => UploadedFile::fake()->create('package-list.pdf', 1, 'application/pdf'),
+    ])->assertOk()->assertJsonPath('reader', 'ai')->assertJsonPath('packages.0.package_num', '8')
+        ->assertJsonPath('packages.1.lot_name', 'Lot B');
+
+    Http::assertSent(fn (Request $request): bool => $request['input'][0]['content'][1]['type'] === 'input_file'
+        && $request['input'][0]['content'][1]['detail'] === 'high');
+});
+
+it('shows insufficient AI credits when package documents need AI reading', function () {
+    projectDetailsUser();
+    projectDetailsFixtures();
+    $ocr = Mockery::mock(ProjectDocumentOcr::class);
+    $ocr->shouldReceive('extract')->once()->andReturn('');
+    $this->app->instance(ProjectDocumentOcr::class, $ocr);
+    config(['services.openai.key' => 'test-openai-key']);
+    Http::fake([
+        'api.openai.com/v1/responses' => Http::response([
+            'error' => ['code' => 'credit_balance_exhausted', 'message' => 'insufficient credit'],
+        ], 429),
+    ]);
+
+    $this->postJson(route('projects.packages.scan', ['project' => 1]), [
+        'file' => UploadedFile::fake()->create('package-list.pdf', 1, 'application/pdf'),
     ])->assertStatus(429)->assertJsonPath('message', 'OpenAI API credits are insufficient to read this document. Ask an administrator to add API credits or use a funded OpenAI project.');
 });
 

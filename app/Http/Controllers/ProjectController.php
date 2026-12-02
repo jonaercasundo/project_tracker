@@ -174,6 +174,10 @@ class ProjectController extends Controller
         return DB::transaction(function () use ($project): RedirectResponse {
             $lockedProject = Project::query()->whereKey($project->getKey())->lockForUpdate()->firstOrFail();
 
+            if (in_array(mb_strtolower(trim((string) $lockedProject->status)), ['completed', 'ongoing', 'delivered'], true)) {
+                return redirect()->route('projects.index')->with('error', 'Projects with a Completed, Ongoing, or Delivered status cannot be deleted.');
+            }
+
             if (Schema::hasColumn('projects', 'project_information_id') && $lockedProject->bidding()->exists()) {
                 return redirect()->route('projects.index')->with('error', 'Manage this project through its linked bidding record.');
             }

@@ -13,6 +13,7 @@ import './project-school-import.js';
 import './project-lot-create.js';
 import './project-keystage-create.js';
 import './project-items-import.js';
+import './project-packages-import.js';
 import './mi-product-edit.js';
 import './mi-product-catalog-view.js';
 import './ai-assistant.js';

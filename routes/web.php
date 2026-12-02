@@ -61,6 +61,7 @@ use App\Http\Controllers\ProjectItemsImportController;
 use App\Http\Controllers\ProjectKeystageController;
 use App\Http\Controllers\ProjectLotController;
 use App\Http\Controllers\ProjectPackageController;
+use App\Http\Controllers\ProjectPackagesImportController;
 use App\Http\Controllers\ProjectSchoolImportController;
 use App\Http\Controllers\PublicProductController;
 use App\Http\Controllers\QuotationController;
@@ -599,6 +600,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         ->middleware(['company.context:MMC', 'role:user,finance'])
         ->name('projects.items.')
         ->group(function (): void {
+            Route::get('/options', [ProjectItemsImportController::class, 'options'])->name('options');
             Route::post('/', [ProjectItemsImportController::class, 'store'])->name('store');
             Route::post('/scan', [ProjectItemsImportController::class, 'scan'])->middleware('throttle:10,1')->name('scan');
             Route::get('/{itemId}', [ProjectItemController::class, 'show'])->whereNumber('itemId')->name('show');
@@ -610,6 +612,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         ->middleware(['company.context:MMC', 'role:user,finance'])
         ->name('projects.packages.')
         ->group(function (): void {
+            Route::post('/', [ProjectPackagesImportController::class, 'store'])->name('store');
+            Route::post('/scan', [ProjectPackagesImportController::class, 'scan'])->middleware('throttle:10,1')->name('scan');
             Route::get('/{packageId}', [ProjectPackageController::class, 'show'])->whereNumber('packageId')->name('show');
             Route::get('/{packageId}/edit', [ProjectPackageController::class, 'edit'])->whereNumber('packageId')->name('edit');
             Route::put('/{packageId}', [ProjectPackageController::class, 'update'])->whereNumber('packageId')->name('update');

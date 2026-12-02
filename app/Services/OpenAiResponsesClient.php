@@ -10,6 +10,33 @@ use RuntimeException;
 
 class OpenAiResponsesClient
 {
+    public function readPackageDocument(string $apiKey, string $model, string $filename, string $mimeType, string $fileData): Response
+    {
+        $prompt = 'Read this project package list or package document and return a JSON object with a packages array. Each package may contain only package_num, lot_name, keystage_num, description, package_code, package_type, all as strings. Extract each distinct package. Copy package number, lot name, keystage number, description, code, and type as printed. Never infer missing values; use an empty string for unreadable or absent fields. Ignore headings, totals, and notes.';
+        $document = $mimeType === 'application/pdf'
+            ? ['type' => 'input_file', 'filename' => $filename, 'file_data' => $fileData, 'detail' => 'high']
+            : ['type' => 'input_image', 'image_url' => $fileData, 'detail' => 'high'];
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'max_output_tokens' => 8000,
+            'text' => ['format' => ['type' => 'json_object']],
+            'input' => [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'input_text', 'text' => $prompt],
+                    $document,
+                ],
+            ]],
+        ];
+
+        try {
+            return $this->request($apiKey)->acceptJson()->post('https://api.openai.com/v1/responses', $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('The OpenAI package-document connection failed.');
+        }
+    }
+
     public function readItemDocument(string $apiKey, string $model, string $filename, string $mimeType, string $fileData): Response
     {
         $prompt = 'Read this project item list or product document and return a JSON object with an items array. Each item may contain only item_name, description, item_type, unit, price, supplier_price, all as strings. Extract every distinct item row you can read. Copy values as printed; remove currency symbols and thousands separators from prices. Never invent missing values; return an empty string for unreadable or absent fields. Ignore titles, column headings, totals, and notes.';

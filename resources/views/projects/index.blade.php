@@ -325,7 +325,7 @@
         >
             <form
                 id="addProjectForm"
-                data-billing-project-options-url="{{ route('projects.billing-project-options') }}"
+                data-billing-project-options-url="{{ route('projects.billing-project-options', [], false) }}"
                 method="POST"
                 action="{{ route('projects.store') }}"
                 enctype="multipart/form-data"
@@ -359,12 +359,12 @@
                                 class="w-full text-sm rounded-xl border-slate-200 py-2 focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                         </div>
                         <div>
-                            <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No.</label>
+                            <label for="billing-project-number" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No.</label>
                             <div class="relative" @click.outside="projectNumberOpen = false">
-                                <input type="text" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput"
+                                <input type="text" id="billing-project-number" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput"
                                     role="combobox" aria-autocomplete="list" aria-controls="billing-project-number-options"
                                     :aria-expanded="projectNumberOpen.toString()" autocomplete="off"
-                                    @focus="loadProjectNumberOptions()" @input.debounce.200ms="loadProjectNumberOptions()"
+                                    @focus="openProjectNumberOptions()" @input="openProjectNumberOptions(200)"
                                     @keydown.arrow-down.prevent="moveProjectNumberOption(1)"
                                     @keydown.arrow-up.prevent="moveProjectNumberOption(-1)"
                                     @keydown.enter.prevent="selectActiveProjectNumber()"
@@ -381,7 +381,10 @@
                                     <template x-if="projectNumberLoading">
                                         <p class="px-3 py-2.5 text-xs text-slate-500">Searching billing documents…</p>
                                     </template>
-                                    <template x-if="!projectNumberLoading && projectNumberOptions.length === 0">
+                                    <template x-if="projectNumberError">
+                                        <p role="status" class="px-3 py-2.5 text-xs text-slate-500">Billing project numbers could not be loaded. Reopen the list to retry, or enter a project number manually.</p>
+                                    </template>
+                                    <template x-if="!projectNumberLoading && !projectNumberError && projectNumberOptions.length === 0">
                                         <p class="px-3 py-2.5 text-xs text-slate-500">No billing document matches. You can enter the project number manually.</p>
                                     </template>
                                     <template x-for="(option, index) in projectNumberOptions" :key="option.project_number + '-' + index">
@@ -588,22 +591,36 @@
             amount: { raw: @js(old('contract_amount', '')), display: '' },
             abc: { raw: @js(old('ABC', '')), display: '' },
             errors: { amount: '', abc: '' },
-            projectNumberSearch: @js(old('contract_number', '')),
+            projectNumberSearch: @js(is_string(old('contract_number')) ? old('contract_number') : ''),
             projectNumberOptions: [],
             projectNumberOpen: false,
             projectNumberLoading: false,
+            projectNumberError: false,
             projectNumberActiveIndex: 0,
             projectNumberRequest: 0,
+            projectNumberTimer: null,
 
-            async loadProjectNumberOptions() {
+            openProjectNumberOptions(delay = 0) {
+                clearTimeout(this.projectNumberTimer);
                 const requestNumber = ++this.projectNumberRequest;
-                const url = new URL(this.$el.querySelector('#addProjectForm').dataset.billingProjectOptionsUrl, window.location.origin);
-                if (this.projectNumberSearch.trim()) {
-                    url.searchParams.set('q', this.projectNumberSearch.trim());
-                }
+                this.projectNumberOptions = [];
                 this.projectNumberOpen = true;
                 this.projectNumberLoading = true;
+                this.projectNumberError = false;
+                this.projectNumberTimer = setTimeout(() => {
+                    if (this.projectNumberOpen) {
+                        this.loadProjectNumberOptions(requestNumber);
+                    }
+                }, delay);
+            },
+
+            async loadProjectNumberOptions(requestNumber) {
                 try {
+                    const url = new URL(this.$el.querySelector('#addProjectForm').dataset.billingProjectOptionsUrl, window.location.origin);
+                    const search = this.$refs.projectNumberInput.value.trim();
+                    if (search) {
+                        url.searchParams.set('q', search);
+                    }
                     const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
                     const payload = await response.json();
                     if (!response.ok) {
@@ -615,7 +632,7 @@
                     }
                 } catch {
                     if (requestNumber === this.projectNumberRequest) {
-                        this.projectNumberOptions = [];
+                        this.projectNumberError = true;
                     }
                 } finally {
                     if (requestNumber === this.projectNumberRequest) {
@@ -630,12 +647,17 @@
                     return;
                 }
                 this.$refs.projectNumberInput.focus();
-                this.loadProjectNumberOptions();
+                if (!this.projectNumberOpen) {
+                    this.openProjectNumberOptions();
+                }
             },
 
             moveProjectNumberOption(direction) {
-                if (!this.projectNumberOpen || this.projectNumberOptions.length === 0) {
-                    this.loadProjectNumberOptions();
+                if (!this.projectNumberOpen || this.projectNumberError) {
+                    this.openProjectNumberOptions();
+                    return;
+                }
+                if (this.projectNumberOptions.length === 0) {
                     return;
                 }
                 this.projectNumberActiveIndex = Math.max(0, Math.min(this.projectNumberOptions.length - 1, this.projectNumberActiveIndex + direction));
@@ -643,7 +665,7 @@
 
             selectActiveProjectNumber() {
                 const option = this.projectNumberOptions[this.projectNumberActiveIndex];
-                if (option) {
+                if (this.projectNumberOpen && option) {
                     this.selectProjectNumberOption(option);
                 }
             },

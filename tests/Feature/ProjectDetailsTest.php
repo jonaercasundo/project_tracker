@@ -444,6 +444,56 @@ it('returns active catalog matches for the searchable project item name dropdown
         ->assertOk()->assertJsonPath('options.0.item_name', 'Microscope');
 });
 
+it('returns searchable project numbers and autofill details from the current company billing documents', function () {
+    $user = projectDetailsUser();
+    projectDetailsFixtures();
+    Schema::create('project_information', function (Blueprint $table): void {
+        $table->id();
+        $table->unsignedInteger('company_id')->nullable();
+        $table->string('project_id')->unique();
+        $table->string('project_code')->nullable();
+        $table->string('project_id_no')->nullable();
+        $table->string('project_name');
+        $table->string('reference_no')->nullable();
+        $table->decimal('contract_amount', 15, 2)->nullable();
+        $table->decimal('approved_budget_contract_abc', 15, 2)->nullable();
+        $table->string('procuring_entity')->nullable();
+        $table->date('notice_of_award_date')->nullable();
+        $table->date('start_date')->nullable();
+        $table->date('end_date')->nullable();
+        $table->string('status')->nullable();
+    });
+    DB::table('project_information')->insert([
+        'company_id' => $user->currentCompany()->company_id,
+        'project_id' => 'TX-2026-001',
+        'project_code' => 'CONTRACT-001',
+        'project_id_no' => 'PPL-001',
+        'project_name' => 'Textbook supply project',
+        'reference_no' => 'PHILGEPS-001',
+        'contract_amount' => '150000.00',
+        'approved_budget_contract_abc' => '175000.00',
+        'procuring_entity' => 'Deped',
+        'notice_of_award_date' => '2026-10-01',
+        'start_date' => '2026-10-15',
+        'end_date' => '2027-03-15',
+        'status' => 'Awarded',
+    ]);
+    DB::table('project_information')->insert([
+        'company_id' => $user->currentCompany()->company_id + 1,
+        'project_id' => 'OTHER-001',
+        'project_name' => 'Other company project',
+        'status' => 'Awarded',
+    ]);
+
+    $this->getJson(route('projects.billing-project-options', ['q' => 'textbook']))
+        ->assertOk()->assertJsonCount(1, 'options')
+        ->assertJsonPath('options.0.project_number', 'TX-2026-001')
+        ->assertJsonPath('options.0.project_name', 'Textbook supply project')
+        ->assertJsonPath('options.0.reference_no', 'PHILGEPS-001')
+        ->assertJsonPath('options.0.contract_amount', '150000.00')
+        ->assertJsonPath('options.0.abc', '175000.00');
+});
+
 it('uses OCR to prefill an item row without requiring AI configuration', function () {
     projectDetailsUser();
     projectDetailsFixtures();

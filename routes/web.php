@@ -377,6 +377,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
 
         Route::get('/projects', [ProjectController::class, 'index'])
             ->name('projects.index');
+        Route::get('/projects/billing-project-options', [ProjectController::class, 'billingProjectOptions'])
+            ->middleware('throttle:60,1')->name('projects.billing-project-options');
 
         Route::post('/projects', [ProjectController::class, 'store'])
             ->name('projects.store');

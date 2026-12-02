@@ -325,6 +325,7 @@
         >
             <form
                 id="addProjectForm"
+                data-billing-project-options-url="{{ route('projects.billing-project-options') }}"
                 method="POST"
                 action="{{ route('projects.store') }}"
                 enctype="multipart/form-data"
@@ -359,8 +360,46 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No.</label>
-                            <input type="text" name="contract_number" value="{{ old('contract_number') }}"
-                                class="w-full text-sm rounded-xl border-slate-200 py-2 focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
+                            <div class="relative" @click.outside="projectNumberOpen = false">
+                                <input type="text" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput"
+                                    role="combobox" aria-autocomplete="list" aria-controls="billing-project-number-options"
+                                    :aria-expanded="projectNumberOpen.toString()" autocomplete="off"
+                                    @focus="loadProjectNumberOptions()" @input.debounce.200ms="loadProjectNumberOptions()"
+                                    @keydown.arrow-down.prevent="moveProjectNumberOption(1)"
+                                    @keydown.arrow-up.prevent="moveProjectNumberOption(-1)"
+                                    @keydown.enter.prevent="selectActiveProjectNumber()"
+                                    @keydown.escape.stop="projectNumberOpen = false"
+                                    placeholder="Search billing documents or enter a project number"
+                                    class="w-full rounded-xl border-slate-200 py-2 pr-10 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+                                <button type="button" @mousedown.prevent @click="toggleProjectNumberOptions()"
+                                    aria-label="Show project numbers from billing documents"
+                                    class="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-xl text-slate-400 transition hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-blue-500">
+                                    <svg class="h-4 w-4 transition-transform" :class="projectNumberOpen && 'rotate-180'" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6"/></svg>
+                                </button>
+                                <div x-show="projectNumberOpen" x-cloak id="billing-project-number-options" role="listbox" aria-label="Billing document project numbers"
+                                    class="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-900/10">
+                                    <template x-if="projectNumberLoading">
+                                        <p class="px-3 py-2.5 text-xs text-slate-500">Searching billing documents…</p>
+                                    </template>
+                                    <template x-if="!projectNumberLoading && projectNumberOptions.length === 0">
+                                        <p class="px-3 py-2.5 text-xs text-slate-500">No billing document matches. You can enter the project number manually.</p>
+                                    </template>
+                                    <template x-for="(option, index) in projectNumberOptions" :key="option.project_number + '-' + index">
+                                        <button type="button" role="option" :aria-selected="projectNumberActiveIndex === index"
+                                            @mousedown.prevent @click="selectProjectNumberOption(option)"
+                                            @mouseenter="projectNumberActiveIndex = index"
+                                            class="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-left transition hover:bg-blue-50 focus:bg-blue-50 focus:outline-none"
+                                            :class="projectNumberActiveIndex === index && 'bg-blue-50'">
+                                            <span class="min-w-0">
+                                                <span class="block truncate text-sm font-semibold text-slate-800" x-text="option.project_number"></span>
+                                                <span class="mt-0.5 block truncate text-xs text-slate-500" x-text="option.project_name || option.project_code || option.reference_no || 'Billing document'"></span>
+                                            </span>
+                                            <span x-show="option.status" class="shrink-0 rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold uppercase text-slate-500" x-text="option.status"></span>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+                            <p class="mt-1 text-[10px] text-slate-400">Select a billing document to fill its project details, or type a number manually.</p>
                         </div>
                     </div>
 
@@ -549,6 +588,110 @@
             amount: { raw: @js(old('contract_amount', '')), display: '' },
             abc: { raw: @js(old('ABC', '')), display: '' },
             errors: { amount: '', abc: '' },
+            projectNumberSearch: @js(old('contract_number', '')),
+            projectNumberOptions: [],
+            projectNumberOpen: false,
+            projectNumberLoading: false,
+            projectNumberActiveIndex: 0,
+            projectNumberRequest: 0,
+
+            async loadProjectNumberOptions() {
+                const requestNumber = ++this.projectNumberRequest;
+                const url = new URL(this.$el.querySelector('#addProjectForm').dataset.billingProjectOptionsUrl, window.location.origin);
+                if (this.projectNumberSearch.trim()) {
+                    url.searchParams.set('q', this.projectNumberSearch.trim());
+                }
+                this.projectNumberOpen = true;
+                this.projectNumberLoading = true;
+                try {
+                    const response = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+                    const payload = await response.json();
+                    if (!response.ok) {
+                        throw new Error(payload.message || 'Billing project numbers could not be loaded.');
+                    }
+                    if (requestNumber === this.projectNumberRequest) {
+                        this.projectNumberOptions = payload.options ?? [];
+                        this.projectNumberActiveIndex = 0;
+                    }
+                } catch {
+                    if (requestNumber === this.projectNumberRequest) {
+                        this.projectNumberOptions = [];
+                    }
+                } finally {
+                    if (requestNumber === this.projectNumberRequest) {
+                        this.projectNumberLoading = false;
+                    }
+                }
+            },
+
+            toggleProjectNumberOptions() {
+                if (this.projectNumberOpen) {
+                    this.projectNumberOpen = false;
+                    return;
+                }
+                this.$refs.projectNumberInput.focus();
+                this.loadProjectNumberOptions();
+            },
+
+            moveProjectNumberOption(direction) {
+                if (!this.projectNumberOpen || this.projectNumberOptions.length === 0) {
+                    this.loadProjectNumberOptions();
+                    return;
+                }
+                this.projectNumberActiveIndex = Math.max(0, Math.min(this.projectNumberOptions.length - 1, this.projectNumberActiveIndex + direction));
+            },
+
+            selectActiveProjectNumber() {
+                const option = this.projectNumberOptions[this.projectNumberActiveIndex];
+                if (option) {
+                    this.selectProjectNumberOption(option);
+                }
+            },
+
+            selectProjectNumberOption(option) {
+                this.projectNumberSearch = option.project_number ?? '';
+                this.projectNumberOpen = false;
+                const projectNameInput = this.$el.querySelector('[name="project_name"]');
+                if (option.project_name && projectNameInput) {
+                    projectNameInput.value = option.project_name;
+                }
+                const referenceInput = this.$el.querySelector('[name="ref_no"]');
+                if (option.reference_no && referenceInput) {
+                    referenceInput.value = option.reference_no;
+                }
+                const fillCurrency = (field, amount) => {
+                    const input = field === 'amount' ? this.$refs.amountInput : this.$refs.abcInput;
+                    if (!input || amount === '' || amount === null || Number(amount) <= 0) {
+                        return;
+                    }
+                    input.value = String(amount);
+                    const event = { target: input };
+                    this.formatCurrencyInput(field, event);
+                    this.formatCurrencyBlur(field, event);
+                };
+                fillCurrency('amount', option.contract_amount);
+                fillCurrency('abc', option.abc);
+
+                const agencyValue = String(option.agency ?? '').trim();
+                if (agencyValue) {
+                    const agencySelect = this.$el.querySelector('[name="agency"]');
+                    const matchingAgency = [...(agencySelect?.options ?? [])].find((candidate) => candidate.value !== '__other__' && candidate.value.toLocaleLowerCase() === agencyValue.toLocaleLowerCase());
+                    this.agency = matchingAgency ? matchingAgency.value : '__other__';
+                    if (!matchingAgency) {
+                        const otherAgencyInput = this.$el.querySelector('[name="other_agency"]');
+                        if (otherAgencyInput) {
+                            otherAgencyInput.value = agencyValue;
+                        }
+                    }
+                }
+
+                for (const [field, value] of Object.entries({ notice_of_award_date: option.notice_of_award_date, start_date: option.start_date, end_date: option.end_date })) {
+                    const input = this.$el.querySelector(`[name="${field}"]`);
+                    if (input && value) {
+                        input.value = value.slice(0, 10);
+                    }
+                }
+            },
 
             selectAllOnFocus(event) {
                 event.target.select();

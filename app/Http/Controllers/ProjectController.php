@@ -61,6 +61,57 @@ class ProjectController extends Controller
         ]);
     }
 
+    public function billingProjectOptions(Request $request): JsonResponse
+    {
+        if (! Schema::hasTable('project_information')) {
+            return response()->json(['options' => []])->header('Cache-Control', 'private, no-store');
+        }
+
+        $validated = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
+        $columns = Schema::getColumnListing('project_information');
+        $searchableColumns = array_values(array_intersect(['project_id', 'project_code', 'project_id_no', 'project_name', 'reference_no'], $columns));
+        $query = DB::table('project_information');
+        $company = $request->user()?->currentCompany();
+        if ($company !== null && in_array('company_id', $columns, true)) {
+            $query->where('company_id', $company->company_id);
+        }
+        $search = trim($validated['q'] ?? '');
+        if ($search !== '' && $searchableColumns !== []) {
+            $query->where(function ($query) use ($searchableColumns, $search): void {
+                foreach ($searchableColumns as $column) {
+                    $query->orWhere($column, 'like', '%'.$search.'%');
+                }
+            });
+        }
+
+        $options = $query->orderByDesc('id')->limit(20)->get()->map(function (object $billingProject) use ($columns): ?array {
+            $projectNumber = collect(['project_id', 'project_code', 'project_id_no'])
+                ->first(fn (string $column): bool => in_array($column, $columns, true) && filled($billingProject->{$column} ?? null));
+            if ($projectNumber === null) {
+                return null;
+            }
+
+            $value = trim((string) $billingProject->{$projectNumber});
+            $contractAmount = $billingProject->contract_amount ?? $billingProject->calculated_total ?? null;
+
+            return [
+                'project_number' => $value,
+                'project_name' => $billingProject->project_name ?? '',
+                'project_code' => $billingProject->project_code ?? '',
+                'reference_no' => $billingProject->reference_no ?? '',
+                'contract_amount' => is_numeric($contractAmount) ? number_format((float) $contractAmount, 2, '.', '') : '',
+                'abc' => is_numeric($billingProject->approved_budget_contract_abc ?? null) ? number_format((float) $billingProject->approved_budget_contract_abc, 2, '.', '') : '',
+                'agency' => $billingProject->procuring_entity ?? '',
+                'notice_of_award_date' => $billingProject->notice_of_award_date ?? '',
+                'start_date' => $billingProject->start_date ?? '',
+                'end_date' => $billingProject->end_date ?? '',
+                'status' => $billingProject->status ?? '',
+            ];
+        })->filter()->values();
+
+        return response()->json(['options' => $options])->header('Cache-Control', 'private, no-store');
+    }
+
     public function store(Request $request, ProjectLifecycleSourceMatcher $sourceMatcher, ProjectLifecycleService $lifecycle): RedirectResponse
     {
         $validated = $request->validate([

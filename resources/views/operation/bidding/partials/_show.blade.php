@@ -11,7 +11,7 @@
         <dl class="grid grid-cols-1 gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
             @foreach(['reference_no' => 'PhilGEPS Reference Number', 'project_code' => 'Project code', 'project_id' => 'Project Number / Project ID', 'procuring_entity' => 'Agency', 'start_date' => 'Project start date', 'end_date' => 'Project end date', 'notice_of_award_date' => 'Award date', 'delivery_period' => 'Delivery period (calendar days)', 'pre_bid_conf' => 'Pre-bid conference', 'date_of_bid_opening' => 'Bid opening'] as $key => $label)<div><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-1 text-sm font-medium text-slate-800">{{ $project->{$key} instanceof \DateTimeInterface ? $project->{$key}->format('Y-m-d') : ($project->{$key} ?? 'Not provided') }}</dd></div>@endforeach
         </dl>
-        <div class="grid grid-cols-1 gap-4 border-t border-slate-100 bg-slate-50 p-5 sm:grid-cols-3"><div><p class="text-xs text-slate-500">Awarded contract amount</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->contract_amount) }}</p></div><div><p class="text-xs text-slate-500">Approved Budget for the Contract (ABC)</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->approved_budget_contract_abc) }}</p></div><div><p class="text-xs text-slate-500">Calculated item total</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-blue-700">PHP {{ $formatBiddingMoney($calculatedTotal ?? $project->calculated_total ?? '0.00') }}</p></div></div>
+        <div class="grid grid-cols-1 gap-4 border-t border-slate-100 bg-slate-50 p-5 sm:grid-cols-2"><div><p class="text-xs text-slate-500">Awarded contract amount</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->contract_amount) }}</p></div><div><p class="text-xs text-slate-500">Approved Budget for the Contract (ABC)</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->approved_budget_contract_abc) }}</p></div></div>
     </section>
     @if($project->status === 'Awarded' && auth()->user()?->hasRole('finance'))
         <form method="POST" action="{{ route($biddingRoutePrefix.'.award-reversal', $project) }}" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
@@ -24,10 +24,10 @@
             <button type="submit" class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800">Record award reversal</button>
         </form>
     @endif
-    @include('operation.bidding.partials._schools', ['schoolReadOnly' => true])
     @forelse($project->lots as $lot)
-        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">{{ $lot->lot_no }}</h2><p class="font-mono text-sm font-semibold tabular-nums text-slate-700">PHP {{ $formatBiddingMoney($lot->calculated_item_total ?? '0.00') }}</p></div>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">{{ $lot->lot_no }}</h2></div>
             <div class="space-y-4 p-5"><p class="text-xs text-slate-500">{{ collect([$lot->country, $lot->region, $lot->province, $lot->city_municipality, $lot->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</p>
+                @if(!empty($lot->school_ids))<section class="space-y-2 rounded-lg border border-blue-100 bg-blue-50/50 p-4"><h3 class="text-xs font-semibold text-slate-800">School IDs</h3><p class="break-words text-sm text-slate-700">{{ implode(', ', $lot->school_ids) }}</p></section>@endif
                 @if($lot->delivery_address)<p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Existing lot delivery address: {{ $lot->delivery_address }}</p>@endif
                 @foreach($lot->addresses as $address)
                     <div class="space-y-3 rounded-lg border border-slate-200 border-l-4 border-l-blue-200 p-4"><h3 class="text-sm font-semibold text-slate-800">{{ $address->delivery_address ?? $address->delivery_address_otherInformation ?? 'Delivery address not provided' }}</h3>
@@ -35,7 +35,7 @@
                     </div>
                 @endforeach
                 @if($lot->legacyItems->isNotEmpty())<section class="space-y-2"><h3 class="text-xs font-semibold text-amber-800">Existing items without an address or key stage</h3>@include('operation.bidding.partials._show_items', ['displayItems' => $lot->legacyItems])</section>@endif
-                @if($lot->addresses->isEmpty() && $lot->legacyItems->isEmpty())<p class="text-sm text-slate-500">No delivery addresses or items added.</p>@endif
+                @if($lot->addresses->isEmpty() && $lot->legacyItems->isEmpty() && empty($lot->school_ids))<p class="text-sm text-slate-500">No school IDs or items added.</p>@endif
             </div>
         </section>
     @empty<p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">No lots added.</p>@endforelse

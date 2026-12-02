@@ -21,6 +21,38 @@ it('stores a bidding document when the abc value is blank', function () {
     expect(ProjectItem::query()->sole()->total_amount)->toBe('25.50');
 });
 
+it('saves bulk school IDs on the selected lot and shows only the two school input options', function () {
+    $this->signInBiddingUser();
+    $payload = $this->validBiddingPayload();
+    $payload['lots'][0]['school_ids'] = "012345\n234567, 345678";
+
+    $this->post(route('project.bidding.store'), $payload)->assertRedirect();
+    $project = ProjectInformation::query()->sole();
+    $lot = $project->lots()->sole();
+
+    expect($lot->school_ids)->toBe(['012345', '234567', '345678']);
+    $this->get(route('project.bidding.edit', $project))
+        ->assertSee('Upload school list')
+        ->assertSee('Manual bulk School IDs')
+        ->assertDontSee('Configure package')
+        ->assertDontSee('Calculated lot total');
+});
+
+it('updates the bulk School IDs saved for a lot', function () {
+    $this->signInBiddingUser();
+    $payload = $this->validBiddingPayload();
+    $payload['lots'][0]['school_ids'] = '012345';
+    $this->post(route('project.bidding.store'), $payload);
+    $project = ProjectInformation::query()->sole();
+    $lot = $project->lots()->sole();
+
+    $this->put(route('project.bidding.update', $project), [
+        'lots' => [['id' => $lot->id, 'lot_no' => 'Lot 1', 'school_ids' => "654321\n765432"]],
+    ])->assertRedirect();
+
+    expect($lot->fresh()->school_ids)->toBe(['654321', '765432']);
+});
+
 it('stores the entered project code when Others is selected', function (string $prefix, string $role) {
     $this->signInBiddingUser($role);
     $payload = $this->validBiddingPayload();

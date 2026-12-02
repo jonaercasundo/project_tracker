@@ -13,6 +13,7 @@ class ProjectLot extends Model
     protected $fillable = [
         'project_id',
         'lot_no',
+        'school_ids',
         'country',
         'region',
         'province',
@@ -25,6 +26,12 @@ class ProjectLot extends Model
         'city_code',
         'barangay_code',
     ];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['school_ids' => 'array'];
+    }
 
     /**
      * Parent Project

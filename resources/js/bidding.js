@@ -12,10 +12,6 @@ function decimalString(units) {
     return `${units / 100n}.${String(units % 100n).padStart(2, '0')}`;
 }
 
-function displayMoney(units) {
-    return `${(units / 100n).toLocaleString('en-PH')}.${String(units % 100n).padStart(2, '0')}`;
-}
-
 function initializeBidding(form) {
     if (form.dataset.biddingInitialized) return;
     form.dataset.biddingInitialized = 'true';
@@ -141,15 +137,11 @@ function initializeBidding(form) {
 
     function recalculate() {
         for (const lot of allLots()) {
-            let lotTotal = BigInt(lot.dataset.schoolTotal || '0');
-            for (const row of lot.querySelectorAll('[data-bidding-item]')) lotTotal += recalculateRow(row) ?? 0n;
-            lot.querySelector('[data-bidding-lot-total]').textContent = displayMoney(lotTotal);
+            for (const row of lot.querySelectorAll('[data-bidding-item]')) recalculateRow(row);
         }
         const empty = form.querySelector('[data-bidding-empty-lots]');
         if (empty) empty.hidden = allLots().length > 0;
     }
-
-    form.addEventListener('school-totals', recalculate);
 
     const locationSelect = (lot, level) => lot.querySelector(`[data-location="${level}"]`);
     const locationLabel = level => level === 'city' ? 'city / municipality' : level;
@@ -280,11 +272,62 @@ function initializeBidding(form) {
         } catch (error) { if (error.name !== 'AbortError') status.textContent = error.message; }
     }
 
-    form.addEventListener('click', event => {
+    async function scanSchoolList(button) {
+        const lot = button.closest('[data-bidding-lot]');
+        const fileInput = lot.querySelector('[data-school-list-file]');
+        const status = lot.querySelector('[data-school-scan-message]');
+        const file = fileInput.files[0];
+        if (!file) {
+            status.textContent = 'Choose a PDF school list first.';
+            return;
+        }
+
+        const endpoint = lot.dataset.schoolScanEndpoint;
+        const projectId = lot.dataset.projectId;
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || form.querySelector('[name="_token"]')?.value || '';
+        const headers = { Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken };
+        const readResponse = async response => {
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(Object.values(data.errors || {}).flat().join(' ') || data.message || 'The school list could not be read. Try again.');
+            }
+            return data;
+        };
+
+        button.disabled = fileInput.disabled = true;
+        status.textContent = 'Starting the school-list reader…';
+        try {
+            const beginResponse = await fetch(endpoint, {
+                method: 'POST',
+                headers: { ...headers, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'begin', ...(projectId ? { project_id: projectId } : {}) }),
+                credentials: 'same-origin',
+            });
+            const draft = await readResponse(beginResponse);
+            const upload = new FormData();
+            upload.append('action', 'scan');
+            upload.append('token', draft.token);
+            upload.append('file', file);
+            if (projectId) upload.append('project_id', projectId);
+            status.textContent = 'Reading the PDF with OCR…';
+            const response = await fetch(endpoint, { method: 'POST', headers, body: upload, credentials: 'same-origin' });
+            const result = await readResponse(response);
+            lot.querySelector('[data-school-ids]').value = result.ids.join('\n');
+            fileInput.value = '';
+            status.textContent = `${result.reader === 'ocr' ? 'OCR' : 'AI'} found ${result.ids.length} School IDs. Review the list before saving.`;
+        } catch (error) {
+            status.textContent = error.message;
+        } finally {
+            button.disabled = fileInput.disabled = false;
+        }
+    }
+
+    form.addEventListener('click', async event => {
         const button = event.target.closest('[data-bidding-action]');
         if (!button || !form.contains(button)) return;
         const action = button.dataset.biddingAction;
         if (action === 'add-lot') appendEntry('lot', form.querySelector('[data-bidding-lots]'));
+        else if (action === 'scan-school-list') await scanSchoolList(button);
         else if (action === 'add-address') appendEntry('address', button.closest('[data-bidding-lot]').querySelector('[data-bidding-addresses]'));
         else if (action === 'add-stage') appendEntry('stage', button.closest('[data-bidding-address]').querySelector('[data-bidding-stages]'));
         else if (action === 'add-item') appendEntry('item', button.closest('[data-bidding-stage]').querySelector('[data-bidding-items]'));

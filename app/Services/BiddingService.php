@@ -196,6 +196,10 @@ class BiddingService
         }
         $this->reconcile($project->lots(), $rows, function (ProjectLot $lot, array $data, string $path) use ($project): void {
             $attributes = ['lot_no' => $data['lot_no']];
+            if (array_key_exists('school_ids', $data)) {
+                $schoolIds = preg_split('/[\s,;]+/u', trim((string) ($data['school_ids'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                $attributes['school_ids'] = array_values(array_unique($schoolIds));
+            }
             if (array_key_exists('country_code', $data) || ! $lot->exists) {
                 $attributes['country'] = 'Philippines';
             }
@@ -351,6 +355,7 @@ class BiddingService
             }
             $lot->setAttribute('calculated_item_total', self::amount($lotTotal));
             $row = Arr::only($lot->toArray(), ['id', 'lot_no', 'region_code', 'province_code', 'city_code', 'barangay_code']);
+            $row['school_ids'] = implode("\n", $lot->school_ids ?? []);
             $row['country_code'] = 'PH';
             $row['legacy_country'] = $lot->country !== 'Philippines' ? $lot->country : null;
             $row['legacy_delivery_address'] = $lot->delivery_address;

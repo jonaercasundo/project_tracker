@@ -223,7 +223,7 @@ class ProjectDeliveryProgressService
         $query = DB::query()->fromSub($receipts, 'receipt')->select('receipt.*')
             ->whereNotNull('receipt.dr_no')->whereRaw("TRIM(receipt.dr_no) <> ''")
             ->where('receipt.invalid_rows_count', 0)
-            ->selectRaw('CASE WHEN receipt.total_packages_count > 0 AND receipt.delivered_packages_count + receipt.accepted_packages_count = receipt.total_packages_count THEN 1 WHEN receipt.total_packages_count = 0 AND receipt.delivered_rows_count + receipt.accepted_rows_count = receipt.delivery_rows_count THEN 1 ELSE 0 END as is_completed');
+            ->selectRaw('CASE WHEN receipt.delivery_rows_count > 0 AND receipt.delivered_rows_count + receipt.accepted_rows_count = receipt.delivery_rows_count THEN 1 WHEN receipt.total_packages_count > 0 AND receipt.delivered_packages_count + receipt.accepted_packages_count = receipt.total_packages_count THEN 1 ELSE 0 END as is_completed');
         if (isset($filters['delivery_status'])) {
             $query->where('receipt.delivery_status', $filters['delivery_status']);
         }

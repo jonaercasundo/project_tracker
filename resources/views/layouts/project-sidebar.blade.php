@@ -1,4 +1,4 @@
-<div class="h-full flex flex-col bg-white border-r border-slate-100 select-none">
+<div id="project-navigation-content" @click="if ($event.target.closest('a')) monitoringNavOpen = false" class="flex min-h-full flex-col bg-white border-r border-slate-100 select-none">
 
     <!-- Header / Brand Section -->
     <div class="h-16 flex items-center px-6 border-b border-slate-100">
@@ -81,7 +81,7 @@
 
     @endif
     <!-- Navigation Menu Items -->
-    <nav class="flex-1 p-4 space-y-1 overflow-y-auto">
+    <nav aria-label="Project module navigation" class="flex-1 p-4 space-y-1 overflow-y-auto">
 
         <!-- Dashboard Overview -->
         <a href="{{ $currentUser?->hasRole('HR') ? route('hr.index') : route('projects.dashboard') }}"

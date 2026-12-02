@@ -117,6 +117,7 @@
         });
 
         const exportForm = document.getElementById('delivery-export');
+        const exportButton = document.getElementById('delivery-export-button');
         const exportScope = document.getElementById('delivery-export-scope');
         const recordSelector = '.delivery-record-checkbox';
 
@@ -220,6 +221,7 @@
             if (!project?.value || !document.getElementById('delivery-summary-cards')) return;
 
             const status = document.getElementById('delivery-loading-status');
+            if (exportButton) exportButton.disabled = true;
             const makePhaseUrl = phase => {
                 const url = new URL(window.location.href);
                 url.searchParams.set('phase', phase);
@@ -266,6 +268,7 @@
                 document.getElementById('delivery-records').innerHTML = renderedRecords.innerHTML;
                 updateSelection();
                 status.textContent = 'Delivery records loaded.';
+                if (exportButton) exportButton.disabled = false;
             } catch (exception) {
                 status.textContent = exception.message;
             }

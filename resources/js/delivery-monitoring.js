@@ -20,6 +20,8 @@ if (monitoring) {
     const apply = document.getElementById('monitoring-apply');
     const error = document.getElementById('monitoring-error');
     const loadingStatus = document.getElementById('monitoring-loading-status');
+    const loadingProgress = document.getElementById('monitoring-loading-progress');
+    const loadingProgressBar = document.getElementById('monitoring-loading-progress-bar');
     const retry = document.getElementById('monitoring-retry');
     const table = document.getElementById('monitoring-table');
     const reports = new Map();
@@ -32,6 +34,14 @@ if (monitoring) {
     const lotBillingRequests = new Map();
     const returnRequests = new Map();
     const projectBillingPanels = new Map();
+
+    function setLoadingProgress(value, isError = false) {
+        const progress = Math.max(0, Math.min(100, value));
+        loadingProgress.hidden = false;
+        loadingProgress.classList.toggle('is-error', isError);
+        loadingProgress.setAttribute('aria-valuenow', String(progress));
+        loadingProgressBar.style.width = `${progress}%`;
+    }
 
     async function loadLotBilling(panel) {
         lotBillingRequests.get(panel)?.abort();
@@ -318,6 +328,9 @@ if (monitoring) {
             currentRequest = undefined;
             displayedReportKey = undefined;
             loadingStatus.textContent = 'Choose a project above to load operational progress.';
+            loadingProgress.hidden = true;
+            loadingProgress.classList.remove('is-error');
+            loadingProgressBar.style.width = '0%';
             table.removeAttribute('aria-busy');
             apply.disabled = Boolean(locationRequest);
             apply.textContent = 'Apply Filters';
@@ -346,6 +359,7 @@ if (monitoring) {
             }
         }
         loadingStatus.textContent = 'Operational Progress';
+        setLoadingProgress(12);
         table.setAttribute('aria-busy', 'true');
         const timeout = setTimeout(() => request.abort(new Error('Operational progress timed out. Retry loading progress in a moment.')), 60000);
         apply.disabled = true;
@@ -371,6 +385,9 @@ if (monitoring) {
                 }
                 showOverview(overview, key);
                 loadingStatus.textContent = 'Operational Progress · Loading detailed stages…';
+                setLoadingProgress(58);
+            } else {
+                setLoadingProgress(58);
             }
 
             const response = await fetch(url, {
@@ -398,6 +415,13 @@ if (monitoring) {
                 sessionStorage.setItem(`monitoring:v1:${key}`, JSON.stringify({ savedAt: Date.now(), report: cachedReport }));
             } catch { /* Keep working when browser storage is full or disabled. */ }
             loadingStatus.textContent = 'Operational progress updated.';
+            setLoadingProgress(100);
+            window.setTimeout(() => {
+                if (!currentRequest && loadingProgress.getAttribute('aria-valuenow') === '100') {
+                    loadingProgress.hidden = true;
+                    loadingProgressBar.style.width = '0%';
+                }
+            }, 650);
             if (updateHistory) {
                 window.history.pushState({}, '', url);
             }
@@ -407,6 +431,7 @@ if (monitoring) {
                 error.textContent = exception.message;
                 error.classList.remove('hidden');
                 loadingStatus.textContent = displayedReportKey === key ? 'Refresh failed. Showing previously loaded progress.' : 'Operational progress could not be loaded.';
+                setLoadingProgress(100, true);
                 retry.hidden = false;
                 if (displayedReportKey !== key) table.textContent = 'No progress is available for these filters. Use Retry loading progress to try again.';
             }
@@ -420,6 +445,15 @@ if (monitoring) {
                 apply.textContent = 'Apply Filters';
                 monitoring.removeAttribute('aria-busy');
                 table.removeAttribute('aria-busy');
+                if (loadingProgress.classList.contains('is-error')) {
+                    window.setTimeout(() => {
+                        if (!currentRequest && loadingProgress.classList.contains('is-error')) {
+                            loadingProgress.hidden = true;
+                            loadingProgress.classList.remove('is-error');
+                            loadingProgressBar.style.width = '0%';
+                        }
+                    }, 2500);
+                }
             }
         }
     }

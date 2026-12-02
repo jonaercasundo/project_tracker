@@ -101,6 +101,9 @@
                 </div>
             </div>
             <p id="monitoring-loading-status" role="status" class="px-5 py-3 text-sm text-slate-500">{{ isset($filters['project_id']) ? 'Operational Progress' : 'Choose a project above to load operational progress.' }}</p>
+            <div id="monitoring-loading-progress" class="monitoring-progress mx-5 mb-3" role="progressbar" aria-label="Loading operational progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
+                <div id="monitoring-loading-progress-bar" class="monitoring-progress__bar"></div>
+            </div>
             <div id="monitoring-table" class="overflow-x-auto">
                 @include('operation.delivery.partials.monitoring-projects', ['report' => $report])
             </div>

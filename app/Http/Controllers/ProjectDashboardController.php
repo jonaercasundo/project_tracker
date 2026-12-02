@@ -27,7 +27,7 @@ class ProjectDashboardController extends Controller
         'inventory_monitoring' => ['label' => 'Inventory monitoring', 'kind' => 'summary', 'route' => 'inventory.balances'],
     ];
 
-    public function reportsAnalytics(Request $request, BillingDocumentStatusService $billingDocumentStatus, ProjectDrProgressReportService $drProgressReport): View
+    public function reportsAnalytics(Request $request, BillingDocumentStatusService $billingDocumentStatus, ProjectDrProgressReportService $drProgressReport, ProjectDeliveryProgressService $deliveryProgress): View
     {
         $projects = Project::query()->orderBy('project_name')->get([
             'project_id', 'project_name', 'report_delivery_start_date', 'report_cutoff_date',
@@ -61,8 +61,11 @@ class ProjectDashboardController extends Controller
             'selectedProjectId' => $selectedProjectId,
             'summary' => $summary,
             'billingLotSummaries' => $billingLotSummaries,
-            'logisticsPouchSummaries' => $selectedProjectId !== null
-                ? $this->logisticsPouchSummaries((int) $selectedProjectId)
+            'logisticsDeliverySummaries' => $selectedProjectId !== null
+                ? $this->logisticsDeliverySummaries(
+                    (int) $selectedProjectId,
+                    $deliveryProgress->deliveredSchoolIds(['project_id' => (int) $selectedProjectId]),
+                )
                 : [],
             'snapshotAt' => now(),
             'cutoffDate' => $cutoffDate,
@@ -77,8 +80,8 @@ class ProjectDashboardController extends Controller
         ]);
     }
 
-    /** @return list<array{name: string, scope: string, total: int, returned: int, remaining: int, compliant: int, non_compliant: int, checking: int, percentage: float}> */
-    private function logisticsPouchSummaries(int $projectId): array
+    /** @param list<string> $deliveredSchoolIds @return list<array{name: string, scope: string, total: int, delivered: int, remaining: int, compliant: int, non_compliant: int, checking: int, percentage: float}> */
+    private function logisticsDeliverySummaries(int $projectId, array $deliveredSchoolIds): array
     {
         if (! Schema::hasTable('logistics_integration_projects')
             || ! Schema::hasTable('logistics_integrations')
@@ -126,9 +129,13 @@ class ProjectDashboardController extends Controller
             ->whereNotNull('school_id')
             ->where('school_id', '<>', '')
             ->whereRaw("TRIM(school_id) <> ''")
-            ->get(['school_id', 'region', 'returned_to_office_at', 'status']);
+            ->get(['school_id', 'region', 'status']);
+        $deliveredSchoolKeys = collect($deliveredSchoolIds)
+            ->map(fn (string $schoolId): string => mb_strtolower(trim($schoolId)))
+            ->filter()
+            ->flip();
 
-        return $partners->map(function (object $partner) use ($schoolAssignments, $regionAssignments, $records): array {
+        return $partners->map(function (object $partner) use ($schoolAssignments, $regionAssignments, $records, $deliveredSchoolKeys): array {
             $assignedSchools = collect($schoolAssignments->get($partner->id, []))
                 ->map(fn (object $assignment): string => mb_strtolower(trim((string) $assignment->school_id)))
                 ->filter()
@@ -147,14 +154,12 @@ class ProjectDashboardController extends Controller
             });
             $schools = $partnerRecords->groupBy(fn (object $record): string => mb_strtolower(trim((string) $record->school_id)));
             $total = $schools->count();
-            $returnedSchools = $schools->filter(fn (Collection $schoolRecords): bool => $schoolRecords->contains(
-                fn (object $record): bool => trim((string) $record->returned_to_office_at) !== '',
-            ));
+            $deliveredSchools = $schools->filter(fn (Collection $schoolRecords, string $schoolId): bool => $deliveredSchoolKeys->has($schoolId));
             $complianceCounts = ['compliant' => 0, 'non_compliant' => 0, 'checking' => 0];
-            foreach ($returnedSchools as $schoolRecords) {
-                $complianceCounts[$this->pouchComplianceCategory($schoolRecords)]++;
+            foreach ($deliveredSchools as $schoolRecords) {
+                $complianceCounts[$this->masterlistComplianceCategory($schoolRecords)]++;
             }
-            $returned = $returnedSchools->count();
+            $delivered = $deliveredSchools->count();
             $scope = $assignedSchools->isNotEmpty()
                 ? 'Assigned schools'
                 : ($assignedRegions->isNotEmpty()
@@ -165,15 +170,15 @@ class ProjectDashboardController extends Controller
                 'name' => (string) $partner->name,
                 'scope' => $scope,
                 'total' => $total,
-                'returned' => $returned,
-                'remaining' => max(0, $total - $returned),
-                'percentage' => $total > 0 ? round(($returned / $total) * 100, 1) : 0.0,
+                'delivered' => $delivered,
+                'remaining' => max(0, $total - $delivered),
+                'percentage' => $total > 0 ? round(($delivered / $total) * 100, 1) : 0.0,
                 ...$complianceCounts,
             ];
         })->values()->all();
     }
 
-    private function pouchComplianceCategory(Collection $schoolRecords): string
+    private function masterlistComplianceCategory(Collection $schoolRecords): string
     {
         $statuses = $schoolRecords
             ->map(fn (object $record): string => preg_replace('/[\s_-]+/u', '', mb_strtolower(trim((string) $record->status))) ?? '')

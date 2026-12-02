@@ -1327,6 +1327,90 @@ describe('project DR progress report', function () {
             ->assertSessionHasErrors('cutoff_date');
     });
 
+    it('counts completed deliveries for each logistics partner instead of pouch return dates', function () {
+        $user = projectDetailsUser();
+        $projectId = 502698;
+        DB::table('projects')->insert(['project_id' => $projectId, 'project_name' => 'SME2']);
+        (require database_path('migrations/2026_10_13_082243_create_logistics_channel_management_tables.php'))->up();
+        (require database_path('migrations/2026_11_06_065116_create_logistics_integration_regions_table.php'))->up();
+        (require database_path('migrations/2026_11_26_064055_create_mmc_platform_masterlist_records_table.php'))->up();
+
+        $integrationId = DB::table('logistics_integrations')->insertGetId([
+            'integration_id' => 'airspeed-test',
+            'name' => 'Airspeed',
+            'authentication_method' => 'manual',
+            'enabled_event_types' => '[]',
+            'status' => 'active',
+        ]);
+        DB::table('logistics_integration_projects')->insert([
+            'integration_id' => $integrationId,
+            'project_id' => $projectId,
+        ]);
+        DB::table('logistics_integration_regions')->insert([
+            'integration_id' => $integrationId,
+            'project_id' => $projectId,
+            'region' => 'Region V',
+        ]);
+        DB::table('mmc_platform_masterlist_records')->insert([
+            [
+                'company_id' => $user->companies()->sole()->getKey(),
+                'tracker_project_id' => $projectId,
+                'source_program_id' => 'program-test',
+                'delivery_id' => 'masterlist-1',
+                'school_id' => 'SCHOOL-1',
+                'region' => 'Region V',
+                'status' => 'Compliant',
+                'returned_to_office_at' => null,
+            ],
+            [
+                'company_id' => $user->companies()->sole()->getKey(),
+                'tracker_project_id' => $projectId,
+                'source_program_id' => 'program-test',
+                'delivery_id' => 'masterlist-2',
+                'school_id' => 'SCHOOL-2',
+                'region' => 'Region V',
+                'status' => 'Non-compliant',
+                'returned_to_office_at' => '2026-11-20',
+            ],
+            [
+                'company_id' => $user->companies()->sole()->getKey(),
+                'tracker_project_id' => $projectId,
+                'source_program_id' => 'program-test',
+                'delivery_id' => 'masterlist-3',
+                'school_id' => 'SCHOOL-3',
+                'region' => 'Region VI',
+                'status' => 'Compliant',
+                'returned_to_office_at' => null,
+            ],
+        ]);
+        DB::table('deliveries')->insert([
+            ['project_id' => $projectId, 'school_id' => 'SCHOOL-1', 'dr_no' => 'DR-1', 'status' => 'delivered'],
+            ['project_id' => $projectId, 'school_id' => 'SCHOOL-2', 'dr_no' => 'DR-2', 'status' => 'pending'],
+            ['project_id' => $projectId, 'school_id' => 'SCHOOL-3', 'dr_no' => 'DR-3', 'status' => 'delivered'],
+        ]);
+
+        $billingStatus = Mockery::mock(BillingDocumentStatusService::class);
+        $billingStatus->shouldReceive('summarize')->once()->with($projectId)->andReturn([
+            'total' => 0, 'processed' => 0, 'remaining' => 0, 'processed_today' => 0, 'source_error' => null,
+        ]);
+        $billingStatus->shouldReceive('summarizeByLot')->once()->with($projectId)->andReturn([]);
+        $this->app->instance(BillingDocumentStatusService::class, $billingStatus);
+        $drProgressReport = Mockery::mock(ProjectDrProgressReportService::class);
+        $drProgressReport->shouldReceive('summarize')->once()->andReturn([]);
+        $this->app->instance(ProjectDrProgressReportService::class, $drProgressReport);
+
+        $this->get(route('projects.reports.analytics', ['project_id' => $projectId]))
+            ->assertSee('Schools Delivered by Logistics')
+            ->assertSee('Not yet delivered')
+            ->assertDontSee('Pouches Returned by Logistics')
+            ->assertViewHas('logisticsDeliverySummaries', fn (array $summaries): bool => count($summaries) === 1
+                && $summaries[0]['total'] === 2
+                && $summaries[0]['delivered'] === 1
+                && $summaries[0]['remaining'] === 1
+                && $summaries[0]['compliant'] === 1
+                && $summaries[0]['non_compliant'] === 0);
+    });
+
     it('shows only the linked MMC snapshot for the active company in reports and analytics', function () {
         $user = projectDetailsUser();
         $companyId = $user->companies()->sole()->getKey();

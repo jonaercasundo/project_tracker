@@ -574,6 +574,28 @@ class ProjectDeliveryProgressService
         ];
     }
 
+    /** @param array<string, mixed> $filters @return list<string> */
+    public function deliveredSchoolIds(array $filters): array
+    {
+        $filters['active_only'] = false;
+        $completedReceipts = DB::query()->fromSub($this->receipts($filters), 'completed_receipt')
+            ->where('completed_receipt.is_completed', 1)
+            ->select(['completed_receipt.project_id', 'completed_receipt.dr_no']);
+
+        return $this->deliveries($filters)
+            ->joinSub($completedReceipts, 'completed_receipt', function (JoinClause $join): void {
+                $this->matchReceipt($join, 'completed_receipt', 'd');
+            })
+            ->whereNotNull('d.school_id')
+            ->whereRaw("TRIM(COALESCE(d.school_id, '')) <> ''")
+            ->distinct()
+            ->pluck('d.school_id')
+            ->map(fn (mixed $schoolId): string => trim((string) $schoolId))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
     /** @param array<string, mixed> $filters @return array{total: int, stock_out: int, delivered: int, billing: int, billed: int} */
     public function drStageCounts(array $filters): array
     {

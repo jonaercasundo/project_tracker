@@ -1,4 +1,4 @@
-<div id="keystage" data-project-detail="keystage" data-endpoint="{{ route('projects.keystages-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-lazy="{{ $structureIsSmall ? 'false' : 'true' }}" class="tab-content hidden space-y-5">
+<div id="keystage" data-project-detail="keystage" data-endpoint="{{ route('projects.keystages-data', $project) }}" data-options-endpoint="{{ route('projects.detail-options', $project) }}" data-keystage-scan-endpoint="{{ route('projects.keystages.scan', $project) }}" data-keystage-store-endpoint="{{ route('projects.keystages.store', $project) }}" data-lazy="{{ $structureIsSmall ? 'false' : 'true' }}" class="tab-content hidden space-y-5">
 
                 {{-- HEADER --}}
                 <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -29,6 +29,7 @@
                         {{-- ADD / UPLOAD --}}
                         <button
                             type="button"
+                            id="addKeystageButton"
                             class="inline-flex items-center gap-2
                                 px-4 py-2 text-xs font-bold
                                 rounded-xl bg-emerald-600
@@ -54,6 +55,56 @@
                     </div>
 
                 </div>
+
+                <section id="createKeystageModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/40 p-4" aria-labelledby="createKeystageTitle" role="dialog" aria-modal="true">
+                    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+                        <div class="flex items-start justify-between gap-4">
+                            <div>
+                                <h3 id="createKeystageTitle" class="text-lg font-extrabold text-slate-900">Add a keystage</h3>
+                                <p class="mt-1 text-sm text-slate-500">Enter details manually or scan an image or PDF to fill the form.</p>
+                            </div>
+                            <button type="button" data-close-keystage-modal class="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close add keystage form">&times;</button>
+                        </div>
+
+                        <div class="mt-5 space-y-2 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+                            <label for="keystageDocumentFile" class="block text-sm font-bold text-slate-700">Scan an image or PDF</label>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <input id="keystageDocumentFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white text-sm text-slate-600 file:mr-3 file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-slate-700">
+                                <button id="scanKeystageDocumentButton" type="button" class="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700">Scan and fill</button>
+                            </div>
+                            <p class="text-xs text-slate-500">OCR runs first. If it cannot read the keystage number and description, the configured AI reader will try.</p>
+                            <p id="keystageScanStatus" class="hidden text-sm" role="status" aria-live="polite"></p>
+                        </div>
+
+                        <form id="createKeystageForm" method="POST" action="{{ route('projects.keystages.store', $project) }}" class="mt-5 space-y-4">
+                            @csrf
+                            <div>
+                                <label for="createKeystageLotId" class="mb-1.5 block text-xs font-bold text-slate-600">Lot <span class="text-red-600" aria-hidden="true">*</span></label>
+                                <select id="createKeystageLotId" name="lot_id" required class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                    <option value="">Select a lot</option>
+                                    @foreach ($keystageLots as $lotOption)
+                                        <option value="{{ $lotOption->lot_id }}">{{ $lotOption->lot_name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <div>
+                                    <label for="createKeystageNumber" class="mb-1.5 block text-xs font-bold text-slate-600">Keystage number <span class="text-red-600" aria-hidden="true">*</span></label>
+                                    <input id="createKeystageNumber" name="keystage_num" type="number" min="1" max="999" step="1" required class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                </div>
+                                <div>
+                                    <label for="createKeystageDescription" class="mb-1.5 block text-xs font-bold text-slate-600">Description</label>
+                                    <input id="createKeystageDescription" name="description" maxlength="255" placeholder="For example, G4 to G6" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-700 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                </div>
+                            </div>
+                            <p id="createKeystageStatus" class="hidden text-sm" role="status" aria-live="polite"></p>
+                            <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                                <button type="button" data-close-keystage-modal class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>
+                                <button id="saveNewKeystageButton" type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700">Save keystage</button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
 
 
                 {{-- SEARCH --}}

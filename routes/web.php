@@ -57,6 +57,8 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDashboardController;
 use App\Http\Controllers\ProjectFinancialPlanController;
 use App\Http\Controllers\ProjectItemController;
+use App\Http\Controllers\ProjectItemsImportController;
+use App\Http\Controllers\ProjectKeystageController;
 use App\Http\Controllers\ProjectLotController;
 use App\Http\Controllers\ProjectPackageController;
 use App\Http\Controllers\ProjectSchoolImportController;
@@ -399,6 +401,10 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::put('/projects/{project:project_id}/lots/{lotId}/contract-price', [ProjectController::class, 'updateLotContractPrice'])
             ->whereNumber('lotId')->name('projects.lots.contract-price');
         Route::get('/projects/{project:project_id}/keystages-data', [ProjectController::class, 'keystagesData'])->name('projects.keystages-data');
+        Route::post('/projects/{project:project_id}/keystages', [ProjectKeystageController::class, 'store'])
+            ->middleware(['company.context:MMC', 'role:user,finance'])->name('projects.keystages.store');
+        Route::post('/projects/{project:project_id}/keystages/scan', [ProjectKeystageController::class, 'scan'])
+            ->middleware(['company.context:MMC', 'role:user,finance', 'throttle:10,1'])->name('projects.keystages.scan');
         Route::put('/projects/{project:project_id}/keystages/{keystage}', [ProjectController::class, 'updateKeystage'])
             ->whereNumber('keystage')->name('projects.keystages.update');
         Route::delete('/projects/{project:project_id}/keystages/{keystage}', [ProjectController::class, 'destroyKeystage'])
@@ -582,6 +588,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         ->middleware(['company.context:MMC', 'role:user,finance'])
         ->name('projects.lots.')
         ->group(function (): void {
+            Route::post('/', [ProjectLotController::class, 'store'])->name('store');
+            Route::post('/scan', [ProjectLotController::class, 'scan'])->middleware('throttle:10,1')->name('scan');
             Route::get('/{lotId}', [ProjectLotController::class, 'show'])->whereNumber('lotId')->name('show');
             Route::get('/{lotId}/edit', [ProjectLotController::class, 'edit'])->whereNumber('lotId')->name('edit');
             Route::put('/{lotId}', [ProjectLotController::class, 'update'])->whereNumber('lotId')->name('update');
@@ -591,6 +599,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         ->middleware(['company.context:MMC', 'role:user,finance'])
         ->name('projects.items.')
         ->group(function (): void {
+            Route::post('/', [ProjectItemsImportController::class, 'store'])->name('store');
+            Route::post('/scan', [ProjectItemsImportController::class, 'scan'])->middleware('throttle:10,1')->name('scan');
             Route::get('/{itemId}', [ProjectItemController::class, 'show'])->whereNumber('itemId')->name('show');
             Route::get('/{itemId}/edit', [ProjectItemController::class, 'edit'])->whereNumber('itemId')->name('edit');
             Route::put('/{itemId}', [ProjectItemController::class, 'update'])->whereNumber('itemId')->name('update');

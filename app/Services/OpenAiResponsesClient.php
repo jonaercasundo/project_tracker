@@ -10,6 +10,87 @@ use RuntimeException;
 
 class OpenAiResponsesClient
 {
+    public function readItemDocument(string $apiKey, string $model, string $filename, string $mimeType, string $fileData): Response
+    {
+        $prompt = 'Read this project item list or product document and return a JSON object with an items array. Each item may contain only item_name, description, item_type, unit, price, supplier_price, all as strings. Extract every distinct item row you can read. Copy values as printed; remove currency symbols and thousands separators from prices. Never invent missing values; return an empty string for unreadable or absent fields. Ignore titles, column headings, totals, and notes.';
+        $document = $mimeType === 'application/pdf'
+            ? ['type' => 'input_file', 'filename' => $filename, 'file_data' => $fileData, 'detail' => 'high']
+            : ['type' => 'input_image', 'image_url' => $fileData, 'detail' => 'high'];
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'max_output_tokens' => 8000,
+            'text' => ['format' => ['type' => 'json_object']],
+            'input' => [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'input_text', 'text' => $prompt],
+                    $document,
+                ],
+            ]],
+        ];
+
+        try {
+            return $this->request($apiKey)->acceptJson()->post('https://api.openai.com/v1/responses', $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('The OpenAI item-document connection failed.');
+        }
+    }
+
+    public function readKeystageDocument(string $apiKey, string $model, string $filename, string $mimeType, string $fileData): Response
+    {
+        $prompt = 'Read this project document and return a JSON object with only these keys: lot_name, keystage_num, description. Return each value as a string. Copy the lot number/name, keystage number, and stage description exactly as printed. Do not infer missing details; use an empty string when a field is absent or unreadable. Ignore unrelated stages or totals.';
+        $document = $mimeType === 'application/pdf'
+            ? ['type' => 'input_file', 'filename' => $filename, 'file_data' => $fileData, 'detail' => 'high']
+            : ['type' => 'input_image', 'image_url' => $fileData, 'detail' => 'high'];
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'max_output_tokens' => 1000,
+            'text' => ['format' => ['type' => 'json_object']],
+            'input' => [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'input_text', 'text' => $prompt],
+                    $document,
+                ],
+            ]],
+        ];
+
+        try {
+            return $this->request($apiKey)->acceptJson()->post('https://api.openai.com/v1/responses', $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('The OpenAI keystage-document connection failed.');
+        }
+    }
+
+    public function readLotDocument(string $apiKey, string $model, string $filename, string $mimeType, string $fileData): Response
+    {
+        $prompt = 'Read this lot or contract document and return a JSON object with only these keys: lot_name, contract_no, contract_price. Return each value as a string. Copy lot number/name, contract number, and contract price exactly as shown. Remove currency symbols and thousands separators from contract_price but preserve decimal places. Do not infer missing values; use an empty string when a field is absent or unreadable. Ignore totals that are not explicitly the contract price.';
+        $document = $mimeType === 'application/pdf'
+            ? ['type' => 'input_file', 'filename' => $filename, 'file_data' => $fileData, 'detail' => 'high']
+            : ['type' => 'input_image', 'image_url' => $fileData, 'detail' => 'high'];
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'max_output_tokens' => 1000,
+            'text' => ['format' => ['type' => 'json_object']],
+            'input' => [[
+                'role' => 'user',
+                'content' => [
+                    ['type' => 'input_text', 'text' => $prompt],
+                    $document,
+                ],
+            ]],
+        ];
+
+        try {
+            return $this->request($apiKey)->acceptJson()->post('https://api.openai.com/v1/responses', $payload);
+        } catch (ConnectionException) {
+            throw new RuntimeException('The OpenAI lot-document connection failed.');
+        }
+    }
+
     public function readSchoolDocument(string $apiKey, string $model, string $filename, string $fileData): Response
     {
         $prompt = 'Read this school-list PDF and return a JSON object with one key, schools, containing an array of rows. Each row may contain only School ID, School Name, Municipality, Division, and Region as string values. Copy text as printed. Preserve leading zeroes in IDs. Never infer a missing ID, school name, or location; use an empty string when unreadable. Include rows only when at least a School ID or School Name is visible. Exclude titles, headers, totals, and notes. Do not merge different schools.';

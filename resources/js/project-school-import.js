@@ -61,7 +61,7 @@ document.addEventListener('DOMContentLoaded', () => {
         else payload.append('school_ids', idsField.value);
 
         previewButton.disabled = true;
-        showStatus(fileField.files.length ? 'AI is reading the PDF and finding schools…' : 'Finding schools…');
+        showStatus(fileField.files.length ? 'Reading the PDF and checking for school rows…' : 'Finding schools…');
         matches.replaceChildren();
         matches.classList.add('hidden');
         confirmButton.classList.add('hidden');
@@ -101,7 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             matches.classList.remove('hidden');
             const matchedCount = selectableIds.length;
-            showStatus(`${matchedCount} school(s) ready to add. Review the matches and select the schools to include.`);
+            const readerMessage = result.reader === 'ocr'
+                ? 'OCR extracted the school rows; AI was not needed. '
+                : (result.reader === 'ai' ? 'OCR could not produce usable school matches, so AI read the PDF. ' : '');
+            showStatus(`${readerMessage}${matchedCount} school(s) ready to add. Review the matches and select the schools to include.`);
             if (matchedCount) confirmButton.classList.remove('hidden');
             previewButton.classList.add('hidden');
         } catch (error) {

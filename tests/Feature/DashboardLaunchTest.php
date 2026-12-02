@@ -37,8 +37,9 @@ it('renders the MMC dashboard when there are no projects or deliveries', functio
     $this->actingAs($user)->withSession(['company_id' => $user->companies()->sole()->getKey()])
         ->get(route('projects.dashboard'))
         ->assertOk()
-        ->assertSee('Total projects')
-        ->assertSee('No status data is available yet.');
+        ->assertSee('Project Dashboard')
+        ->assertSee('aria-controls="project-navigation"', false)
+        ->assertSee('Choose one or more filters above');
 });
 
 it('restores valid company context from the surviving login session on subsequent requests', function (string $code, string $destination) {

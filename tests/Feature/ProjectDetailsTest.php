@@ -444,7 +444,7 @@ it('returns active catalog matches for the searchable project item name dropdown
         ->assertOk()->assertJsonPath('options.0.item_name', 'Microscope');
 });
 
-it('returns searchable project numbers and autofill details from the current company billing documents', function () {
+it('returns searchable project numbers and autofill details from MMC and legacy billing documents', function () {
     $user = projectDetailsUser();
     projectDetailsFixtures();
     Schema::create('project_information', function (Blueprint $table): void {
@@ -481,17 +481,26 @@ it('returns searchable project numbers and autofill details from the current com
     DB::table('project_information')->insert([
         'company_id' => $user->currentCompany()->company_id + 1,
         'project_id' => 'OTHER-001',
-        'project_name' => 'Other company project',
+        'project_name' => 'Other company textbook project',
         'status' => 'Awarded',
+    ]);
+    DB::table('project_information')->insert([
+        'project_id' => 'LEGACY-001',
+        'project_name' => 'Legacy textbook project',
     ]);
 
     $this->getJson(route('projects.billing-project-options', ['q' => 'textbook']))
+        ->assertOk()->assertJsonCount(2, 'options')
+        ->assertJsonPath('options.0.project_number', 'LEGACY-001')
+        ->assertJsonPath('options.1.project_number', 'TX-2026-001')
+        ->assertJsonPath('options.1.project_name', 'Textbook supply project')
+        ->assertJsonPath('options.1.reference_no', 'PHILGEPS-001')
+        ->assertJsonPath('options.1.contract_amount', '150000.00')
+        ->assertJsonPath('options.1.abc', '175000.00');
+
+    $this->getJson(route('projects.billing-project-options', ['q' => 'TX-2026-001']))
         ->assertOk()->assertJsonCount(1, 'options')
-        ->assertJsonPath('options.0.project_number', 'TX-2026-001')
-        ->assertJsonPath('options.0.project_name', 'Textbook supply project')
-        ->assertJsonPath('options.0.reference_no', 'PHILGEPS-001')
-        ->assertJsonPath('options.0.contract_amount', '150000.00')
-        ->assertJsonPath('options.0.abc', '175000.00');
+        ->assertJsonPath('options.0.project_number', 'TX-2026-001');
 });
 
 it('uses OCR to prefill an item row without requiring AI configuration', function () {

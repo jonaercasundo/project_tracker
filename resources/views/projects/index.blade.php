@@ -325,6 +325,7 @@
         >
             <form
                 id="addProjectForm"
+                x-ref="addProjectForm"
                 data-billing-project-options-url="{{ route('projects.billing-project-options', [], false) }}"
                 method="POST"
                 action="{{ route('projects.store') }}"
@@ -616,7 +617,7 @@
 
             async loadProjectNumberOptions(requestNumber) {
                 try {
-                    const url = new URL(this.$el.querySelector('#addProjectForm').dataset.billingProjectOptionsUrl, window.location.origin);
+                    const url = new URL(this.$refs.addProjectForm.dataset.billingProjectOptionsUrl, window.location.origin);
                     const search = this.$refs.projectNumberInput.value.trim();
                     if (search) {
                         url.searchParams.set('q', search);
@@ -673,11 +674,12 @@
             selectProjectNumberOption(option) {
                 this.projectNumberSearch = option.project_number ?? '';
                 this.projectNumberOpen = false;
-                const projectNameInput = this.$el.querySelector('[name="project_name"]');
+                const form = this.$refs.addProjectForm;
+                const projectNameInput = form.querySelector('[name="project_name"]');
                 if (option.project_name && projectNameInput) {
                     projectNameInput.value = option.project_name;
                 }
-                const referenceInput = this.$el.querySelector('[name="ref_no"]');
+                const referenceInput = form.querySelector('[name="ref_no"]');
                 if (option.reference_no && referenceInput) {
                     referenceInput.value = option.reference_no;
                 }
@@ -696,11 +698,11 @@
 
                 const agencyValue = String(option.agency ?? '').trim();
                 if (agencyValue) {
-                    const agencySelect = this.$el.querySelector('[name="agency"]');
+                    const agencySelect = form.querySelector('[name="agency"]');
                     const matchingAgency = [...(agencySelect?.options ?? [])].find((candidate) => candidate.value !== '__other__' && candidate.value.toLocaleLowerCase() === agencyValue.toLocaleLowerCase());
                     this.agency = matchingAgency ? matchingAgency.value : '__other__';
                     if (!matchingAgency) {
-                        const otherAgencyInput = this.$el.querySelector('[name="other_agency"]');
+                        const otherAgencyInput = form.querySelector('[name="other_agency"]');
                         if (otherAgencyInput) {
                             otherAgencyInput.value = agencyValue;
                         }
@@ -708,7 +710,7 @@
                 }
 
                 for (const [field, value] of Object.entries({ notice_of_award_date: option.notice_of_award_date, start_date: option.start_date, end_date: option.end_date })) {
-                    const input = this.$el.querySelector(`[name="${field}"]`);
+                    const input = form.querySelector(`[name="${field}"]`);
                     if (input && value) {
                         input.value = value.slice(0, 10);
                     }

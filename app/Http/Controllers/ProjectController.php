@@ -73,7 +73,12 @@ class ProjectController extends Controller
         $query = DB::table('project_information');
         $company = $request->user()?->currentCompany();
         if ($company !== null && in_array('company_id', $columns, true)) {
-            $query->where('company_id', $company->company_id);
+            $query->where(function ($owners) use ($company): void {
+                $owners->where('company_id', $company->company_id);
+                if ($company->code === 'MMC') {
+                    $owners->orWhereNull('company_id');
+                }
+            });
         }
         $search = trim($validated['q'] ?? '');
         if ($search !== '' && $searchableColumns !== []) {

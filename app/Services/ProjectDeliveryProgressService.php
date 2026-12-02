@@ -239,23 +239,31 @@ class ProjectDeliveryProgressService
      */
     private function compactPackageStatuses(array $filters): Builder
     {
+        $counts = DB::query()->fromSub($this->currentPackageStatuses($filters)->where('ps.status', '!=', 'pending'), 'a')
+            ->select('a.project_id', 'a.dr_no');
+        $this->countPackages($counts, 'a');
+
+        return $this->groupReceipts($counts, 'a');
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function currentPackageStatuses(array $filters): Builder
+    {
         $latest = DB::table('package_status as history')->selectRaw('MAX(history.package_status_id)')
             ->whereColumn('history.delivery_id', 'ps.delivery_id')->whereColumn('history.package_id', 'ps.package_id');
-        $statuses = $this->deliveries($filters)
+
+        return $this->deliveries($filters)
             ->join('package_status as ps', 'ps.delivery_id', '=', 'd.delivery_id')
             ->join('package as pk', 'pk.package_id', '=', 'ps.package_id')
-            ->where('ps.status', '!=', 'pending')->where('ps.package_status_id', '=', $latest)
+            ->where('ps.package_status_id', '=', $latest)
             ->where(function (Builder $query): void {
                 $query->where(function (Builder $keystage): void {
                     $keystage->whereNotNull('d.keystage_id')->whereColumn('pk.keystage_id', 'd.keystage_id');
                 })->orWhere(function (Builder $lot): void {
                     $lot->whereNull('d.keystage_id')->whereColumn('pk.lot_id', 'd.lot_id');
                 });
-            })->select(['d.project_id', 'ps.status as package_status'])->selectRaw($this->receiptExpression('d').' as dr_no');
-        $counts = DB::query()->fromSub($statuses, 'a')->select('a.project_id', 'a.dr_no');
-        $this->countPackages($counts, 'a');
-
-        return $this->groupReceipts($counts, 'a');
+            })->select(['d.project_id', 'ps.package_id', 'ps.status as package_status'])
+            ->selectRaw($this->receiptExpression('d').' as dr_no');
     }
 
     /** @param array<string, mixed> $filters */
@@ -453,13 +461,13 @@ class ProjectDeliveryProgressService
             ->select(['history_item.project_id', 'history.item_id'])
             ->distinct();
 
-        $releasedDrs = DB::query()->fromSub($this->packageAllocations($filters), 'allocation')
+        $releasedPackages = $this->currentPackageStatuses($filters)->where('ps.status', 'released');
+        $releasedDrs = DB::query()->fromSub($releasedPackages, 'allocation')
             ->join('package_content as content', 'content.package_id', '=', 'allocation.package_id')
             ->joinSub($historyItems, 'stock_out_history', function (JoinClause $join): void {
                 $join->on('stock_out_history.project_id', '=', 'allocation.project_id')
                     ->on('stock_out_history.item_id', '=', 'content.item_id');
             })
-            ->where('allocation.package_status', 'released')
             ->select(['allocation.project_id', 'allocation.dr_no']);
         $this->groupReceipts($releasedDrs, 'allocation');
 

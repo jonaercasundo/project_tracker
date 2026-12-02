@@ -24,6 +24,19 @@ test('monitoring renders before reports, scopes cached results, ignores late res
             root.dataset.endpoint = `${location.origin}/deliveries/monitoring`;
             root.dataset.optionsEndpoint = `${location.origin}/deliveries/monitoring/options`;
             root.dataset.locationsEndpoint = `${location.origin}/deliveries/monitoring/locations`;
+            const setTimeout = window.setTimeout.bind(window);
+            const clearTimeout = window.clearTimeout.bind(window);
+            window.reportTimeouts = [];
+            window.setTimeout = (callback, delay, ...args) => {
+                const id = setTimeout(callback, delay, ...args);
+                if (delay === 60000) window.reportTimeouts.push({ id, cleared: false });
+                return id;
+            };
+            window.clearTimeout = (id) => {
+                const timeout = window.reportTimeouts.find(timeout => timeout.id === id);
+                if (timeout) timeout.cleared = true;
+                clearTimeout(id);
+            };
             window.pendingReports = [];
             window.fetch = (url) => {
                 const target = new URL(url);
@@ -46,6 +59,7 @@ test('monitoring renders before reports, scopes cached results, ignores late res
             form.requestSubmit();
         }, { project, search });
         await page.waitForFunction(() => window.pendingReports.length === 1);
+        assert.deepEqual(await page.evaluate(() => window.reportTimeouts.map(timeout => timeout.cleared)), [true, false]);
         assert.equal(await page.locator('h1').textContent(), 'Project Delivery Monitoring');
         assert.match(await page.locator('#monitoring-loading-status').textContent(), /Loading/);
         await page.waitForFunction(() => document.getElementById('monitoring-options-status').textContent === 'Filter choices loaded.');

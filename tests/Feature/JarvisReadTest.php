@@ -92,7 +92,7 @@ it('renders the monitoring shell without querying operational tables', function 
     $queries = collect(DB::getQueryLog())->pluck('query');
     DB::disableQueryLog();
     $page->assertOk()->assertSee('Project Delivery Monitoring')->assertSee('monitoring-filters')
-        ->assertSee('Loading operational progress…')->assertSee('monitoring-retry');
+        ->assertSee('Operational Progress')->assertSee('monitoring-retry');
     expect($queries->filter(fn (string $query): bool => preg_match('/\b(?:deliveries|school|projects|inventory|package_status)\b/i', $query) === 1)->all())->toBe([]);
     if ($path = getenv('MONITORING_SHELL_HTML')) {
         file_put_contents($path, $page->getContent());

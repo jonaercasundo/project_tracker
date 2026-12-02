@@ -361,7 +361,8 @@ if (monitoring) {
         loadingStatus.textContent = 'Operational Progress';
         setLoadingProgress(12);
         table.setAttribute('aria-busy', 'true');
-        const timeout = setTimeout(() => request.abort(new Error('Operational progress timed out. Retry loading progress in a moment.')), 60000);
+        const startTimeout = () => setTimeout(() => request.abort(new Error('Operational progress timed out. Retry loading progress in a moment.')), 60000);
+        let timeout = startTimeout();
         apply.disabled = true;
         apply.textContent = 'Applying…';
         monitoring.setAttribute('aria-busy', 'true');
@@ -383,6 +384,8 @@ if (monitoring) {
                 if (!overviewResponse.ok) {
                     throw new Error(Object.values(overview.errors ?? {}).flat()[0] ?? 'Operational progress overview could not be loaded.');
                 }
+                clearTimeout(timeout);
+                timeout = startTimeout();
                 showOverview(overview, key);
                 loadingStatus.textContent = 'Operational Progress · Loading detailed stages…';
                 setLoadingProgress(58);

@@ -18,15 +18,6 @@
             <p id="monitoring-options-status" role="status" class="mt-3 text-sm text-slate-500">Loading filter choices…</p>
             <button id="monitoring-options-retry" type="button" hidden class="mt-2 rounded-lg border border-slate-200 px-3 py-2 text-sm">Retry filter choices</button>
             <form id="monitoring-filters" method="GET" action="{{ route('deliveries.monitoring') }}" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                <div>
-                    <label for="monitoring-year" class="mb-1 block text-xs font-semibold text-slate-600">Year</label>
-                    <select id="monitoring-year" name="year" class="w-full rounded-xl border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
-                        <option value="">All years</option>
-                        @foreach($years as $year)
-                            <option value="{{ $year }}" @selected(($filters['year'] ?? '') == $year)>{{ $year }}</option>
-                        @endforeach
-                    </select>
-                </div>
                 <div class="min-w-0">
                     <x-searchable-project-filter
                         :projects="$projects"

@@ -1,4 +1,4 @@
-@props(['mobileNavigation' => false])
+@props(['mobileNavigation' => true])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full scroll-smooth">
     <head>
@@ -41,18 +41,21 @@
         <div class="min-h-screen flex flex-col relative">
             
             @if($mobileNavigation)
-                <button x-cloak x-show="miMenuOpen" @click="miMenuOpen = false" class="fixed inset-0 z-40 bg-slate-900/40 lg:hidden" aria-label="Close navigation"></button>
+                <button x-cloak x-show="miMenuOpen" x-transition.opacity @click="miMenuOpen = false" class="fixed inset-0 z-40 bg-slate-900/50 lg:hidden" aria-label="Close navigation" tabindex="-1"></button>
             @endif
-            <aside @class(['w-64 bg-white border-r border-slate-200/80 shadow-sm fixed inset-y-0 left-0 z-50 h-screen overflow-y-auto', '-translate-x-full lg:translate-x-0' => $mobileNavigation])
+            <aside @class(['w-72 max-w-[85vw] bg-white border-r border-slate-200/80 shadow-sm fixed inset-y-0 left-0 z-50 h-screen overflow-y-auto transition-transform duration-200 ease-out lg:w-64', '-translate-x-full lg:translate-x-0' => $mobileNavigation])
                 @if($mobileNavigation) :class="{ '!translate-x-0': miMenuOpen }" @keydown.escape.window="miMenuOpen = false" @endif>
                 @include('components.mi-sidebar')
             </aside>
 
             <div @class(['flex-1 flex flex-col min-h-screen min-w-0', 'lg:pl-64' => $mobileNavigation, 'pl-64' => ! $mobileNavigation])>
                 @if($mobileNavigation)
-                    <div class="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
+                    <div class="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
                         <span class="text-sm font-bold text-slate-900">MI workspace</span>
-                        <button type="button" @click="miMenuOpen = !miMenuOpen" :aria-expanded="miMenuOpen" class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-blue-600">Menu</button>
+                        <button type="button" @click="miMenuOpen = !miMenuOpen" :aria-expanded="miMenuOpen" :aria-label="miMenuOpen ? 'Close navigation' : 'Open navigation'" aria-controls="mi-navigation" class="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+                            <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" /></svg>
+                            Menu
+                        </button>
                     </div>
                 @endif
                 

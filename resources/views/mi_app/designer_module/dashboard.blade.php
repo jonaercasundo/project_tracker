@@ -870,7 +870,13 @@
             }
 
             .tx-header {
-                align-items: flex-start;
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .tx-header-actions,
+            .tx-btn-add {
+                width: 100%;
             }
 
             .tx-ladder {
@@ -892,6 +898,11 @@
 
             .tx-shell {
                 padding: 18px 13px 40px;
+            }
+
+            .tx-console {
+                min-width: 0;
+                overflow-x: hidden;
             }
 
             .tx-header {
@@ -978,6 +989,20 @@
 
             .tx-ladder {
                 grid-template-columns: 1fr;
+            }
+
+            .tx-header-main,
+            .tx-card-head-left,
+            .tx-card-head-left > div:last-child {
+                min-width: 0;
+            }
+
+            .tx-rung {
+                padding: 14px 16px;
+            }
+
+            .tx-recent-table {
+                min-width: 650px;
             }
 
             .tx-rung {

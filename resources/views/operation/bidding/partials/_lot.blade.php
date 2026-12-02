@@ -11,10 +11,6 @@
         @if(!empty($lotData['id']) && is_scalar($lotData['id']))<input type="hidden" name="{{ $namePrefix }}[id]" value="{{ $lotData['id'] }}">@endif
         <input type="hidden" name="{{ $namePrefix }}[legacy_items_present]" value="1">
         <x-input-error :messages="$errors->get($dotPrefix.'.lot_no')" class="text-xs" />
-        <div class="rounded-lg border border-dashed border-blue-200 bg-blue-50/60 p-4">
-            <p class="text-xs font-semibold text-slate-800">Assign schools to this lot</p>
-            <p class="mt-1 text-xs leading-5 text-slate-600">Use the school assignments panel below to paste School IDs in bulk or upload a CSV/XLSX masterlist.</p>
-        </div>
         @if(count($legacyItems))
             <section class="space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-4"><div><h3 class="text-xs font-semibold text-amber-900">Existing lot items</h3><p class="mt-1 text-xs text-amber-800">These saved items have no address or key stage. Their existing values remain here until you change them. Add a unit cost before changing a quantity when its price is missing.</p></div>
                 @include('operation.bidding.partials._item_table', ['items' => $legacyItems, 'legacy' => true, 'itemsPrefix' => $namePrefix.'[legacy_items]', 'itemsDot' => $dotPrefix.'.legacy_items', 'itemsUid' => $uid.'-legacy'])

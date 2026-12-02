@@ -3,10 +3,13 @@
 use App\Models\ProjectInformation;
 use App\Models\School;
 use App\Services\BiddingSchoolService;
+use App\Services\SchoolPdfExtractor;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\BiddingCatalogFixtureFactory;
 use Tests\BiddingTestCase;
 
@@ -45,6 +48,27 @@ function confirmedSchoolDraft(array $plan, array $ids, ?int $projectId = null): 
 
     return schoolWorkspace(['action' => 'confirm', 'token' => $preview['token'], 'project_id' => $projectId])['token'];
 }
+
+it('extracts school IDs from a PDF with OCR for assignment review', function () {
+    $this->signInBiddingUser();
+    BiddingSchoolFixtureFactory::new()->create(['school_id' => '012345']);
+    BiddingSchoolFixtureFactory::new()->create(['school_id' => '678901']);
+    $extractor = Mockery::mock(SchoolPdfExtractor::class);
+    $extractor->shouldReceive('extract')->once()->andReturn([
+        ['School ID' => '012345', 'School Name' => 'North School'],
+        ['School ID' => '678901', 'School Name' => 'South School'],
+    ]);
+    $this->app->instance(SchoolPdfExtractor::class, $extractor);
+    $draft = schoolWorkspace(['action' => 'begin']);
+
+    $response = $this->postJson(route('project.bidding.schools.workspace'), [
+        'action' => 'scan',
+        'token' => $draft['token'],
+        'file' => UploadedFile::fake()->createWithContent('school-list.pdf', "%PDF-1.4\nSchool ID\n012345\n678901\n"),
+    ]);
+
+    $response->assertSuccessful()->assertJsonPath('reader', 'ocr')->assertJsonPath('ids.0', '012345')->assertJsonPath('ids.1', '678901');
+});
 
 it('looks up School Master by school ID and name without creating records', function (string $query) {
     $this->signInBiddingUser();
@@ -210,10 +234,10 @@ it('parses an XLSX masterlist and rejects conflicting lot text', function () {
     $this->signInBiddingUser();
     BiddingSchoolFixtureFactory::new()->create(['school_id' => '134967']);
     $plan = schoolPackagePlan();
-    $book = new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+    $book = new Spreadsheet;
     $book->getActiveSheet()->fromArray([['ID', 'Grade', 'Package'], ['134967', 'G1toG3', 'C1 LOT 9 KS1 G1toG3']]);
     ob_start();
-    (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save('php://output');
+    (new Xlsx($book))->save('php://output');
     $bytes = ob_get_clean();
     $book->disconnectWorksheets();
     $token = schoolWorkspace(['action' => 'begin'])['token'];

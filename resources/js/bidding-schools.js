@@ -141,10 +141,16 @@ function initializeSchools(root) {
             else if(action==='save-assignment') {token=(await api('reassign',{...reassignment,package_key:content.querySelector('[data-package-select]').value,school_plan:JSON.stringify(plan)})).token;saveDraft();await listing();}
             else if(action==='import') {
                 if (!plan.packages.length) throw new Error('Configure lot packages before importing.');
-                open('Import project masterlist', `<p class="text-sm text-slate-600">Upload one CSV or XLSX sheet (up to 10 MB). Map columns for every lot in the file.</p><input data-masterlist type="file" accept=".csv,.xlsx" class="text-sm">${button('upload','Upload & map columns')}`);
+                open('Upload school list', `<p class="text-sm text-slate-600">Upload a PDF school list (up to 20 MB) for OCR with AI fallback, or a CSV/XLSX masterlist to map packages.</p><input data-masterlist type="file" accept=".pdf,.csv,.xlsx,application/pdf" class="text-sm">${button('upload','Analyze school list')}`);
             }
             else if(action==='upload') {
                 const file=content.querySelector('[data-masterlist]').files[0];if(!file)throw new Error('Choose a masterlist file.');
+                if(file.name.toLowerCase().endsWith('.pdf')) {
+                    const result=await api('scan',{},file);token=result.token;
+                    const readerLabel=result.reader==='ocr'?'OCR extracted the School IDs.':'OCR could not identify the list, so AI extracted the School IDs.';
+                    open('Review extracted School IDs', `<p class="text-sm text-slate-600">${readerLabel} Check the list, choose a package, and preview the assignments before confirming.</p>${selection()}<label class="block text-xs font-semibold">School IDs (one per line)<textarea data-school-ids rows="8" class="mt-1 w-full rounded-lg border-slate-200 text-sm">${escape(result.ids.join('\n'))}</textarea></label>${button('preview-ids','Validate & preview')}`);
+                    return;
+                }
                 const result=await api('upload',{},file);token=result.token;
                 const select=(name,guess)=>`<select data-mapping="${escape(name)}" class="w-full rounded-lg border-slate-200 text-sm"><option value="">Select column</option>${result.headers.map(h=>`<option ${h.toLowerCase().replace(/\W/g,'')===guess?'selected':''}>${escape(h)}</option>`).join('')}</select>`;
                 const lots=[...new Set(plan.packages.map(p=>p.lot_no))];

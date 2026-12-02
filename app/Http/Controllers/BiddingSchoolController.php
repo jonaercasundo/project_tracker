@@ -2,13 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AiActivity;
 use App\Models\ProjectInformation;
 use App\Models\School;
+use App\Services\AiProviderConfiguration;
 use App\Services\BiddingMasterlistService;
 use App\Services\BiddingSchoolService;
+use App\Services\OpenAiResponsesClient;
+use App\Services\SchoolPdfExtractor;
+use Illuminate\Http\Client\Response;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -28,10 +37,10 @@ class BiddingSchoolController extends Controller
         return response()->json($query->orderBy('school_name')->orderBy('school_id')->paginate(25, ['school_id', 'school_name', 'region', 'division', 'municipality', 'address']));
     }
 
-    public function workspace(Request $request): JsonResponse|StreamedResponse
+    public function workspace(Request $request, SchoolPdfExtractor $extractor, AiProviderConfiguration $configuration, OpenAiResponsesClient $client): JsonResponse|StreamedResponse
     {
         $data = $request->validate([
-            'action' => ['required', 'in:begin,upload,preview,confirm,list,remove,reassign,errors'],
+            'action' => ['required', 'in:begin,upload,scan,preview,confirm,list,remove,reassign,errors'],
             'project_id' => ['nullable', 'integer'], 'token' => ['nullable', 'uuid'],
             'revision' => ['nullable', 'string', 'size:64'],
             'school_plan' => ['nullable', 'string', 'max:2000000'],
@@ -44,7 +53,7 @@ class BiddingSchoolController extends Controller
             'mapping.lots.*' => ['string', 'max:50'],
             'page' => ['nullable', 'integer', 'min:1'], 'search' => ['nullable', 'string', 'max:100'],
             'region' => ['nullable', 'string', 'max:255'], 'division' => ['nullable', 'string', 'max:255'], 'municipality' => ['nullable', 'string', 'max:255'],
-            'file' => ['nullable', 'file', 'max:10240', 'mimes:csv,txt,xlsx', 'extensions:csv,xlsx'],
+            'file' => ['nullable', 'file', 'max:20480', 'mimes:csv,txt,xlsx,pdf', 'extensions:csv,xlsx,pdf'],
             'school_id' => ['nullable', 'string', 'max:255'],
         ]);
         $project = isset($data['project_id']) ? ProjectInformation::findOrFail($data['project_id']) : null;
@@ -58,6 +67,39 @@ class BiddingSchoolController extends Controller
             return response()->json(['token' => $this->schools->putDraft($draft), 'count' => count($draft['rows'])]);
         }
         $draft = $this->schools->draft($data['token'] ?? '', $project?->id);
+        if ($data['action'] === 'scan') {
+            $request->validate(['file' => ['required', 'file', 'mimes:pdf', 'extensions:pdf', 'max:20480']]);
+            $scanLimitKey = 'bidding-school-pdf-scan:'.$request->user()?->getAuthIdentifier();
+            if (RateLimiter::tooManyAttempts($scanLimitKey, 5)) {
+                abort(429, 'Too many PDF scans. Wait a minute and try again.');
+            }
+            RateLimiter::hit($scanLimitKey, 60);
+
+            $file = $request->file('file');
+            $rows = $this->usableSchoolRows($extractor->extract($file));
+            $reader = 'ocr';
+            $ocrIds = collect($rows)->pluck('School ID')->filter()->unique()->values();
+            $knownOcrIds = $ocrIds->isEmpty()
+                ? collect()
+                : School::query()->whereIn('school_id', $ocrIds->all())->pluck('school_id');
+            if ($ocrIds->isEmpty() || $knownOcrIds->isEmpty()) {
+                $rows = $this->readSchoolListWithAi($file, $request, $configuration, $client);
+                $reader = 'ai';
+            }
+            $ids = collect($rows)->pluck('School ID')->filter()->unique()->values();
+            if ($ids->isEmpty()) {
+                throw ValidationException::withMessages(['file' => 'No School IDs were found. Upload a clearer PDF or correct the list manually.']);
+            }
+            if ($ids->count() > 500) {
+                throw ValidationException::withMessages(['file' => 'The PDF contains more than 500 School IDs. Upload a shorter list.']);
+            }
+
+            return response()->json([
+                'token' => $this->schools->putDraft($draft),
+                'ids' => $ids->all(),
+                'reader' => $reader,
+            ]);
+        }
         if ($data['action'] === 'upload') {
             if (! $request->hasFile('file')) {
                 throw ValidationException::withMessages(['file' => 'Choose a CSV or XLSX masterlist.']);
@@ -190,5 +232,90 @@ class BiddingSchoolController extends Controller
         $schools = School::query()->whereIn('school_id', array_column($slice, 'school_id'))->get(['school_id', 'school_name', 'region', 'division', 'municipality', 'address'])->keyBy('school_id');
 
         return response()->json(['rows' => array_map(fn ($r) => array_merge($r, ['school' => $schools->get($r['school_id'])]), $slice), 'total' => count($rows), 'page' => $page, 'counts' => array_count_values(array_column($draft['rows'], 'package_key')), 'schools' => count(array_unique(array_column($draft['rows'], 'school_id')))]);
+    }
+
+    /** @param list<array<string, mixed>> $rows
+     * @return list<array<string, string>>
+     */
+    private function usableSchoolRows(array $rows): array
+    {
+        return collect($rows)->filter(fn (mixed $row): bool => is_array($row))
+            ->map(function (array $row): array {
+                $schoolId = $row['School ID'] ?? $row['school_id'] ?? '';
+
+                return ['School ID' => is_scalar($schoolId) ? mb_substr(trim((string) $schoolId), 0, 255) : ''];
+            })
+            ->filter(fn (array $row): bool => $row['School ID'] !== '')
+            ->take(501)->values()->all();
+    }
+
+    /** @return list<array<string, string>> */
+    private function readSchoolListWithAi(UploadedFile $file, Request $request, AiProviderConfiguration $configuration, OpenAiResponsesClient $client): array
+    {
+        abort_unless($configuration->isEnabled(), 503, 'OCR could not identify School IDs and AI document reading is disabled. Ask an administrator to enable AI Provider Settings.');
+        $apiKey = $configuration->apiKey();
+        abort_if($apiKey === null, 503, 'OCR could not identify School IDs. Add an OpenAI key in AI Provider Settings to use the AI reader.');
+        abort_if($configuration->monthlyLimitReached(), 429, 'The system monthly AI token limit has been reached.');
+
+        $fileData = 'data:application/pdf;base64,'.base64_encode(file_get_contents($file->getRealPath()));
+        try {
+            $response = $client->readSchoolDocument($apiKey, $configuration->model(), $file->getClientOriginalName(), $fileData);
+        } catch (\Throwable $exception) {
+            Log::warning('AI bidding school-list reading failed.', ['exception' => $exception::class]);
+            $this->recordAiActivity($request, $configuration, 'failed');
+
+            abort(502, 'The AI service could not read this PDF. Check AI Provider Settings or try a clearer document.');
+        }
+
+        if (! $response->successful()) {
+            Log::warning('AI bidding school-list request was rejected.', ['status' => $response->status(), 'request_id' => $response->header('x-request-id')]);
+            $this->recordAiActivity($request, $configuration, 'failed');
+            if ($this->hasInsufficientCreditError($response)) {
+                abort(429, 'OpenAI API credits are insufficient to read this PDF. Ask an administrator to add API credits or use a funded OpenAI project.');
+            }
+            if ($response->status() === 429) {
+                abort(429, 'OpenAI is temporarily rate limiting document reading. Wait briefly and try again.');
+            }
+
+            abort(502, 'The AI service could not read this PDF. Check AI Provider Settings or try again later.');
+        }
+
+        $text = collect($response->json('output', []))
+            ->where('type', 'message')->flatMap(fn (array $message): array => $message['content'] ?? [])
+            ->first(fn (array $content): bool => ($content['type'] ?? null) === 'output_text')['text'] ?? null;
+        $extracted = is_string($text) ? json_decode($text, true) : null;
+        if (! is_array($extracted) || ! is_array($extracted['schools'] ?? null)) {
+            $this->recordAiActivity($request, $configuration, 'failed');
+
+            abort(422, 'The AI could not identify a school list in this PDF. Try a clearer document.');
+        }
+
+        $this->recordAiActivity($request, $configuration, 'completed', $response->json('usage.input_tokens'), $response->json('usage.output_tokens'), $configuration->model(), $response->header('x-request-id'));
+
+        return $this->usableSchoolRows($extracted['schools']);
+    }
+
+    private function recordAiActivity(Request $request, AiProviderConfiguration $configuration, string $status, ?int $inputTokens = null, ?int $outputTokens = null, ?string $model = null, ?string $requestId = null): void
+    {
+        if (! Schema::hasTable('ai_activity_logs')) {
+            return;
+        }
+
+        AiActivity::query()->create([
+            'user_id' => $request->user()?->getAuthIdentifier(),
+            'company_id' => $request->user()?->currentCompany()?->getKey(),
+            'model' => $model ?? $configuration->model(),
+            'request_id' => $requestId,
+            'input_tokens' => $inputTokens,
+            'output_tokens' => $outputTokens,
+            'status' => $status,
+        ]);
+    }
+
+    private function hasInsufficientCreditError(Response $response): bool
+    {
+        $code = $response->json('error.code') ?? $response->json('error.type');
+
+        return $response->status() === 402 || in_array($code, ['credit_balance_exhausted', 'insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active'], true);
     }
 }

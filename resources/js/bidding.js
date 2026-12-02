@@ -141,7 +141,7 @@ function initializeBidding(form) {
 
     function recalculate() {
         for (const lot of allLots()) {
-            let lotTotal = 0n;
+            let lotTotal = BigInt(lot.dataset.schoolTotal || '0');
             for (const row of lot.querySelectorAll('[data-bidding-item]')) lotTotal += recalculateRow(row) ?? 0n;
             lot.querySelector('[data-bidding-lot-total]').textContent = displayMoney(lotTotal);
         }

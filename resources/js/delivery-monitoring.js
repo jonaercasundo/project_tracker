@@ -232,12 +232,6 @@ if (monitoring) {
             const dropdown = document.getElementById('monitoring-project-trigger').closest('[x-data]');
             window.Alpine.$data(dropdown).options = options.projects.map(project => ({ id: String(project.project_id), name: project.project_name, code: '' }));
             fillLocations(region, 'region', options.regions, region.value);
-            const year = form.elements.year;
-            const selectedYear = year.value;
-            year.replaceChildren(new Option('All years', ''));
-            for (const value of options.years) year.add(new Option(value, value));
-            if (selectedYear && !options.years.map(String).includes(selectedYear)) year.add(new Option(selectedYear, selectedYear));
-            year.value = selectedYear;
             status.textContent = 'Filter choices loaded.';
         } catch (exception) {
             status.textContent = exception.message;
@@ -475,7 +469,7 @@ if (monitoring) {
 
     function restoreFilters(url) {
         const filters = new URL(url).searchParams;
-        for (const name of ['year', 'delivery_status', 'region', 'search', 'sort']) {
+        for (const name of ['delivery_status', 'region', 'search', 'sort']) {
             form.elements[name].value = filters.get(name) ?? '';
         }
         form.elements.project_id.value = filters.get('project_id') ?? '';

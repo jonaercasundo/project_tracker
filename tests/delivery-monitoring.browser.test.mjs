@@ -17,7 +17,7 @@ test('monitoring renders before reports, scopes cached results, ignores late res
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('**/*', route => route.fulfill({ contentType: 'text/html', body: shell }));
-        await page.goto('http://monitoring.test/deliveries/monitoring?project_id=1');
+        await page.goto('http://monitoring.test/deliveries/monitoring?project_id=1&active_only=0&direction=asc');
         await page.addScriptTag({ content: dropdown.replaceAll('export function ', 'function ') });
         await page.evaluate(() => {
             const root = document.getElementById('delivery-monitoring');
@@ -102,6 +102,11 @@ test('monitoring renders before reports, scopes cached results, ignores late res
         await page.evaluate(() => window.resolveReport(8, 'Search retry succeeded'));
         await page.waitForFunction(() => document.getElementById('monitoring-loading-status').textContent === 'Operational progress updated.');
         assert.equal(new URL(page.url()).searchParams.get('search'), 'Different search');
+        await page.locator('#monitoring-reset').click();
+        await page.waitForURL('http://monitoring.test/deliveries/monitoring');
+        assert.equal(await page.locator('#monitoring-search').inputValue(), '');
+        await page.goBack();
+        await page.waitForFunction(() => document.getElementById('monitoring-search').value === 'Different search');
         assert.deepEqual(errors, []);
     } finally {
         await browser.close();

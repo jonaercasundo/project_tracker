@@ -166,7 +166,7 @@
 
                                 <div class="space-y-0.5">
                                     @forelse($project->lots->take(3) as $lot)
-                                        <div class="font-medium text-slate-900">{{ $lot->lot_no }}</div>
+                                        <div class="font-medium text-slate-900">Lot {{ preg_replace('/^Lot\s*/i', '', trim((string) $lot->lot_no)) }}</div>
                                         <div class="text-xs text-slate-500">{{ collect([$lot->country, $lot->region, $lot->province, $lot->city_municipality, $lot->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</div>
                                     @empty
                                         <div class="text-xs text-slate-500">{{ collect([$project->country, $project->region, $project->province, $project->city_municipality, $project->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</div>

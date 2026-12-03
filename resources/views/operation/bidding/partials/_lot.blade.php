@@ -34,7 +34,7 @@
             </div>
             <div data-school-edit-panel hidden class="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
                 <label class="min-w-56 flex-1 text-xs font-semibold text-slate-700">School ID<input type="text" data-school-edit-id maxlength="255" class="mt-1 w-full rounded-lg border-slate-200 text-sm font-normal"></label>
-                <button type="button" data-school-action="edit-cancel" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" data-school-action="edit-save" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">Save ID</button>
+                <button type="button" data-school-action="edit-cancel" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" data-school-action="edit-save" aria-label="Search School Master and update this ID" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">Search</button>
             </div>
             <div class="overflow-x-auto rounded-lg border border-slate-200">
                 <table class="w-full min-w-[520px] divide-y divide-slate-100 text-left text-sm">

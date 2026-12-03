@@ -537,16 +537,22 @@ function initializeBidding(form) {
             input.setCustomValidity('');
             const row = state.rows.find(item => item.schoolId === state.editing);
             if (row) {
-                row.schoolId = schoolId;
                 try {
                     const names = await fetchSchoolNames(lot, [schoolId]);
+                    if (!names.has(schoolId)) {
+                        lot.querySelector('[data-school-scan-message]').textContent = `School ID ${schoolId} was not found in School Master. Check the ID and search again.`;
+                        return;
+                    }
+                    row.schoolId = schoolId;
                     row.schoolName = names.get(schoolId) || '';
                 } catch (error) {
                     lot.querySelector('[data-school-scan-message]').textContent = error.message;
+                    return;
                 }
             }
             state.editing = null;
             lot.querySelector('[data-school-edit-panel]').hidden = true;
+            lot.querySelector('[data-school-scan-message]').textContent = `School ID ${schoolId} found and updated.`;
             renderSchoolTable(lot);
         } else if (action === 'remove-row') {
             state.rows = state.rows.filter(row => row.schoolId !== button.dataset.schoolId);
@@ -670,6 +676,7 @@ function initializeSchoolDisplayTables() {
         }
         let page = 1;
         const pageSize = 5;
+        const search = table.querySelector('[data-school-display-search]');
         const body = table.querySelector('[data-school-display-body]');
         const pagination = table.querySelector('[data-school-display-pagination]');
         const pageLabel = table.querySelector('[data-school-display-page]');
@@ -677,9 +684,11 @@ function initializeSchoolDisplayTables() {
         const next = table.querySelector('[data-school-display-action="next"]');
 
         const render = () => {
-            const pageCount = Math.max(1, Math.ceil(schools.length / pageSize));
+            const query = search.value.trim().toLocaleLowerCase();
+            const filteredSchools = schools.filter(school => `${school.school_id || ''} ${school.school_name || ''}`.toLocaleLowerCase().includes(query));
+            const pageCount = Math.max(1, Math.ceil(filteredSchools.length / pageSize));
             page = Math.min(page, pageCount);
-            const visibleSchools = schools.slice((page - 1) * pageSize, page * pageSize);
+            const visibleSchools = filteredSchools.slice((page - 1) * pageSize, page * pageSize);
             body.replaceChildren();
             for (const school of visibleSchools) {
                 const row = document.createElement('tr');
@@ -695,12 +704,16 @@ function initializeSchoolDisplayTables() {
                 row.append(lotCell, idCell, nameCell);
                 body.append(row);
             }
-            pagination.hidden = schools.length <= pageSize;
-            pageLabel.textContent = schools.length ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, schools.length)} of ${schools.length}` : 'No schools assigned';
+            pagination.hidden = filteredSchools.length <= pageSize;
+            pageLabel.textContent = filteredSchools.length ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, filteredSchools.length)} of ${filteredSchools.length}` : (schools.length ? 'No matching schools' : 'No schools assigned');
             previous.disabled = page <= 1;
             next.disabled = page >= pageCount;
         };
 
+        search.addEventListener('input', () => {
+            page = 1;
+            render();
+        });
         table.addEventListener('click', event => {
             const button = event.target.closest('[data-school-display-action]');
             if (!button) return;

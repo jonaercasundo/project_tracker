@@ -23,44 +23,6 @@
             <div class="mt-2 grid grid-cols-2 gap-2 text-[10px] font-medium text-slate-500 sm:grid-cols-5 lg:grid-cols-10">@foreach($stages as $stage)<span class="{{ $stage === $displayState['effective_stage'] ? 'font-bold text-blue-800' : '' }}">{{ $stage }}</span>@endforeach</div>
         </section>
 
-        <section class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <div class="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
-                <h2 class="text-sm font-bold text-emerald-950">Verify Notice of Award</h2>
-                <p class="mt-1 text-xs text-emerald-900">A Bidding status alone does not advance Project List. Verify the official NOA and select its archived supporting document.</p>
-                @if(!$readOnly && $track->bidding?->status === 'Awarded' && $documents->isNotEmpty())
-                    <form method="POST" action="{{ route('operations.lifecycle.verify-noa', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @csrf
-                        <label class="text-xs font-semibold text-slate-700">NOA number / reference <input name="reference" required maxlength="120" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">NOA date <input value="{{ $track->bidding->notice_of_award_date?->format('Y-m-d') }}" readonly class="mt-1 block w-full rounded-lg border-slate-300 bg-slate-100 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Supporting archived document <select name="document_id" required class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Select NOA document</option>@foreach($documents as $document)<option value="{{ $document->id }}">{{ $document->display_name }} · v{{ $document->version }}</option>@endforeach</select></label>
-                        <button class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800 sm:col-span-2">Verify NOA</button>
-                    </form>
-                @elseif($readOnly)
-                    <p class="mt-3 text-xs font-medium text-emerald-900">Finance view is read only. Operations verifies NOA evidence.</p>
-                @else
-                    <p class="mt-3 text-xs font-medium text-amber-800">Set the Bidding record to Awarded, link it here, and archive its NOA document before verification.</p>
-                @endif
-            </div>
-            <div class="rounded-2xl border border-blue-200 bg-blue-50 p-5">
-                <h2 class="text-sm font-bold text-blue-950">Verify Notice to Proceed</h2>
-                <p class="mt-1 text-xs text-blue-900">A verified NTP advances the eligible record to Implementation and permits delivery planning. It does not create a delivery receipt.</p>
-                @if(!$readOnly && $track->bidding?->status === 'Awarded' && $documents->isNotEmpty() && $track->events->contains(fn ($event) => $event->event_type === 'noa_verified'))
-                    <form method="POST" action="{{ route('operations.lifecycle.verify-ntp', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @csrf
-                        <label class="text-xs font-semibold text-slate-700">NTP number / reference <input name="reference" required maxlength="120" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">NTP date <input type="date" name="notice_date" required class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">Effectivity date <input type="date" name="effectivity_date" required class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">Supporting archived document <select name="document_id" required class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Select NTP document</option>@foreach($documents as $document)<option value="{{ $document->id }}">{{ $document->display_name }} · v{{ $document->version }}</option>@endforeach</select></label>
-                        <button class="rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800 sm:col-span-2">Verify NTP</button>
-                    </form>
-                @elseif($readOnly)
-                    <p class="mt-3 text-xs font-medium text-blue-900">Finance view is read only. Operations verifies NTP evidence.</p>
-                @else
-                    <p class="mt-3 text-xs font-medium text-amber-800">Verify the NOA first, then archive the NTP document before verification.</p>
-                @endif
-            </div>
-        </section>
-
         @php
             $hasVerifiedNoa = $track->events->contains(fn ($event) => $event->event_type === 'noa_verified');
             $hasVerifiedNtp = $track->events->contains(fn ($event) => $event->event_type === 'ntp_verified');

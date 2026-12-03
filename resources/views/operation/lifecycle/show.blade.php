@@ -78,28 +78,6 @@
         <section class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <div class="space-y-4 xl:col-span-2">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-900">Milestones & required documents</h2><p class="mt-1 text-xs text-slate-500">Tasks are separate from the existing Bidding document archive.</p></div></div>
-                    @unless($readOnly)<form method="POST" action="{{ route('operations.lifecycle.tasks.store', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
-                        @csrf
-                        <label class="text-xs font-semibold text-slate-700">Type <select name="kind" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="milestone">Milestone</option><option value="required_document">Required document</option></select></label>
-                        <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Title <input name="title" required maxlength="255" class="mt-1 block w-full rounded-lg border-slate-300 text-sm" placeholder="Describe the item"></label>
-                        <label class="text-xs font-semibold text-slate-700">Due date <input type="date" name="due_at" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">Assigned to <select name="owner_user_id" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Unassigned</option>@foreach($team as $member)<option value="{{ $member->user_id }}">{{ $member->name }}</option>@endforeach</select></label>
-                        <div class="flex items-end sm:col-span-3"><button class="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700">Add task</button></div>
-                    </form>@endunless
-                    <div class="mt-5 space-y-2">
-                        @forelse($track->tasks as $task)
-                            <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-                                <div><span class="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700">{{ str_replace('_', ' ', $task->kind) }}</span><p class="mt-2 text-sm font-medium text-slate-900">{{ $task->title }}</p><p class="mt-1 text-[11px] text-slate-500">{{ $task->owner?->name ?? 'Unassigned' }} · {{ $task->due_at?->format('M j, Y') ?? 'No due date' }} · {{ ucfirst($task->status) }}</p></div>
-                                @unless($readOnly)<form method="POST" action="{{ route('operations.lifecycle.tasks.update', [$track, $task]) }}" class="flex items-center gap-2">@csrf @method('PATCH')<select name="status" aria-label="Task status" class="rounded-lg border-slate-300 text-xs"><option value="open" @selected($task->status === 'open')>Open</option><option value="complete" @selected($task->status === 'complete')>Complete</option><option value="skipped" @selected($task->status === 'skipped')>Skipped</option></select><button class="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700">Update</button></form>@endunless
-                            </div>
-                        @empty
-                            <p class="rounded-xl bg-slate-50 p-4 text-xs text-slate-500">No milestones or document tasks recorded.</p>
-                        @endforelse
-                    </div>
-                </div>
-
-                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold text-slate-900">Stage history</h2>
                     <ol class="mt-4 space-y-4 border-l-2 border-slate-100 pl-4">
                         @forelse($track->events as $event)

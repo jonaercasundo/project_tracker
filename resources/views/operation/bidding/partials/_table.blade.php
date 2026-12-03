@@ -30,10 +30,11 @@
                                         {{ $project->project_id }}
                                     </span>
 
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">
-                                        {{ $project->lots->pluck('lot_no')->take(3)->implode(', ') ?: ($project->lot_no ?: 'No lots') }}
-                                        @if($project->lots->count() > 3) +{{ $project->lots->count() - 3 }} @endif
-                                    </span>
+                                    @forelse($project->lots as $lot)
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">Lot {{ $lot->lot_no }}</span>
+                                    @empty
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">{{ $project->lot_no ? 'Lot '.$project->lot_no : 'No lots' }}</span>
+                                    @endforelse
 
                                     {{-- STATUS --}}
                                     @php

@@ -14,7 +14,7 @@
         <input type="hidden" name="{{ $namePrefix }}[legacy_items_present]" value="1">
         <x-input-error :messages="$errors->get($dotPrefix.'.lot_no')" class="text-xs" />
         <textarea name="{{ $namePrefix }}[school_ids]" data-school-ids rows="1" maxlength="100000" class="hidden" aria-hidden="true">{{ $fieldValue($dotPrefix.'.school_ids', $lotData['school_ids'] ?? '') }}</textarea>
-        <section data-school-table @if($linkedSchoolRows) data-linked-schools="{{ json_encode($linkedSchoolRows, JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif class="space-y-4">
+        <section data-school-table data-school-edit-url-template="{{ route('schools.edit', ['school' => '__SCHOOL_ID__']) }}" @if($linkedSchoolRows) data-linked-schools="{{ json_encode($linkedSchoolRows, JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" data-school-action="bulk-open" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">Manual bulk School IDs</button>

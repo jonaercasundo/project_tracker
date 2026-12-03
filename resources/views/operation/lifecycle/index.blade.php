@@ -1,7 +1,7 @@
 <x-dynamic-component :component="$readOnly ? 'finance-app-layout' : 'project-app-layout'">
     <x-slot name="header">
         <div>
-            <h1 class="text-lg font-bold text-slate-900">Operations Bidding & Project Lifecycle</h1>
+            <h1 class="text-lg font-bold text-slate-900">{{ $readOnly ? 'Project & Bidding List' : 'Operations Bidding & Project Lifecycle' }}</h1>
             <p class="mt-1 text-xs text-slate-500">Follow each opportunity from bidding through project delivery and billing.</p>
         </div>
     </x-slot>

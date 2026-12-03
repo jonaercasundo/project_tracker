@@ -114,10 +114,10 @@
                     <span>Project Profitability (PPL)</span>
                 </div>
 
-                <a href="{{ route('finance.ppl.dashboard') }}"
-                   @if (request()->routeIs('finance.ppl.dashboard') && ! request()->query('view')) aria-current="page" @endif
-                   class="group flex items-center gap-3 rounded-xl py-2.5 pl-11 pr-4 text-xs font-bold transition-all duration-150 {{ request()->routeIs('finance.ppl.dashboard') && ! request()->query('view') ? 'bg-emerald-50/80 text-emerald-600' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
-                    <span>Projects &amp; Lots</span>
+                <a href="{{ route('finance.operations.lifecycle.index') }}"
+                   @if (request()->routeIs('finance.operations.lifecycle.*')) aria-current="page" @endif
+                   class="group flex items-center gap-3 rounded-xl py-2.5 pl-11 pr-4 text-xs font-bold transition-all duration-150 {{ request()->routeIs('finance.operations.lifecycle.*') ? 'bg-emerald-50/80 text-emerald-600' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
+                    <span>Project &amp; Bidding List</span>
                 </a>
 
                 <a href="{{ route('finance.ppl-import.index') }}"

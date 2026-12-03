@@ -77,7 +77,7 @@
                                     @if ($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif
                                 </td>
                                 <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>
-                                <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $track ? 'Details' : 'View' }}</a></td>
+                                <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $readOnly ? 'View' : ($track ? 'Details' : 'View') }}</a></td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>

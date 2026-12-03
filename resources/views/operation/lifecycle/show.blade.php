@@ -74,20 +74,6 @@
                 </section>
 
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 class="text-sm font-bold text-slate-900">Delivery & billing progress</h2>
-                    @if ($track->project)
-                        <p class="mt-3 text-xs text-slate-600">DR rows reported delivered or accepted: <strong class="text-slate-900">{{ $deliveredCount }} / {{ $deliveryCount }}</strong></p>
-                        @if ($billingCounts->isNotEmpty())
-                            <dl class="mt-3 space-y-2 text-xs">@foreach($billingCounts as $status => $count)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ str_replace('_', ' ', ucfirst($status)) }}</dt><dd class="font-semibold text-slate-900">{{ $count }}</dd></div>@endforeach</dl>
-                        @else
-                            <p class="mt-2 text-xs text-slate-500">No delivery billing records are linked yet.</p>
-                        @endif
-                    @else
-                        <p class="mt-3 text-xs text-amber-800">Delivery progress is unavailable because this Bidding record does not have one exact matching Project List project.</p>
-                    @endif
-                </section>
-
-                <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold text-slate-900">Required documents</h2>
                     <p class="mt-1 text-xs text-slate-500">Automatically checked against the Bidding document archive.</p>
                     @if (! $track->bidding)

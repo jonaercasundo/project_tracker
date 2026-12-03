@@ -537,16 +537,6 @@ class OperationsLifecycleController extends Controller
             abort(404);
         }
         $documents = $track->bidding?->documents ?? collect();
-        $deliveryQuery = Schema::hasTable('deliveries') ? Delivery::query()->where('project_id', $track->project?->project_id ?? -1) : null;
-        if ($deliveryQuery && $track->legacy_lot_id) {
-            $deliveryQuery->where('lot_id', $track->legacy_lot_id);
-        }
-        $deliveryCount = $deliveryQuery ? (clone $deliveryQuery)->count() : 0;
-        $deliveredCount = $deliveryQuery ? (clone $deliveryQuery)->whereIn('status', ['delivered', 'accepted'])->count() : 0;
-        $billingCounts = $deliveryQuery && Schema::hasTable('delivery_billing_records')
-            ? DeliveryBillingRecord::query()->whereIn('delivery_id', (clone $deliveryQuery)->select('delivery_id'))
-                ->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status')
-            : collect();
         $pplLink = $this->verifiedPplLink($track);
         $displayState = $lifecycle->displayState($track->project, $track->bidding);
         $lifecycleStages = array_keys(config('project_lifecycle.stages'));
@@ -581,9 +571,6 @@ class OperationsLifecycleController extends Controller
             'documents' => $documents,
             'documentChecklist' => $documentChecklist,
             'stages' => array_keys(config('project_lifecycle.stages')),
-            'deliveryCount' => $deliveryCount,
-            'deliveredCount' => $deliveredCount,
-            'billingCounts' => $billingCounts,
             'pplLink' => $pplLink,
             'operationalStatus' => $currentStatus,
             'displayState' => $displayState,

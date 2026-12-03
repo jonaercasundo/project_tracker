@@ -75,6 +75,7 @@ it('looks up School Master by school ID and name without creating records', func
     BiddingSchoolFixtureFactory::new()->create(['school_id' => '134967', 'school_name' => 'Bacsil Elementary School']);
 
     $this->getJson(route('project.bidding.schools.search', ['q' => $query]))->assertJsonPath('data.0.school_id', '134967')->assertJsonPath('data.0.address', 'School Master address');
+    $this->getJson(route('project.bidding.schools.search', ['ids' => ['134967']]))->assertJsonPath('data.0.school_id', '134967')->assertJsonPath('data.0.school_name', 'Bacsil Elementary School');
     $this->assertDatabaseCount('school', 1);
 })->with(['134967', 'Bacsil']);
 
@@ -117,7 +118,8 @@ it('stores and edits shared packages and calculates the selected quantity basis'
         ->assertSee('Manual bulk School IDs')
         ->assertDontSee('Configure package')
         ->assertSee($schoolIds[0])
-        ->assertSee($schoolIds[1]);
+        ->assertSee($schoolIds[1])
+        ->assertSee('Sample Primary School');
     $saved = app(BiddingSchoolService::class)->plan($project);
     $draft = schoolWorkspace(['action' => 'begin', 'project_id' => $project->id]);
     $this->put(route('project.bidding.update', $project), ['school_plan' => json_encode($saved), 'school_token' => $draft['token']])->assertRedirect()->assertSessionHasNoErrors();

@@ -27,10 +27,18 @@ class BiddingSchoolController extends Controller
 
     public function search(Request $request): JsonResponse
     {
-        Gate::authorize('create', ProjectInformation::class);
-        $data = $request->validate(['q' => ['nullable', 'string', 'max:100']]);
+        $data = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'ids' => ['sometimes', 'array', 'max:500'],
+            'ids.*' => ['required', 'string', 'max:255'],
+            'project_id' => ['nullable', 'integer', 'exists:project_information,id'],
+        ]);
+        $project = isset($data['project_id']) ? ProjectInformation::query()->findOrFail($data['project_id']) : null;
+        Gate::authorize($project ? 'update' : 'create', $project ?? ProjectInformation::class);
         $query = School::query();
-        if (! empty($data['q'])) {
+        if (! empty($data['ids'])) {
+            $query->whereIn('school_id', $data['ids']);
+        } elseif (! empty($data['q'])) {
             $query->where(fn ($q) => $q->where('school_id', 'like', '%'.$data['q'].'%')->orWhere('school_name', 'like', '%'.$data['q'].'%'));
         }
 

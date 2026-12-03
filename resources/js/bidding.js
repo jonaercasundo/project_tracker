@@ -17,6 +17,7 @@ function initializeBidding(form) {
     form.dataset.biddingInitialized = 'true';
     const requestStates = new WeakMap();
     const catalogStates = new WeakMap();
+    const schoolTableStates = new WeakMap();
     let regionsPromise;
     const feedback = form.querySelector('[data-bidding-feedback]');
     const message = (text = '') => { if (feedback) feedback.textContent = text; };
@@ -108,6 +109,7 @@ function initializeBidding(form) {
             let number = index + 1;
             while (used.has(String(number))) number++;
             entry.querySelector('[data-lot-number]').value = String(number);
+            initializeSchoolTable(entry);
             restoreLocations(entry);
         }
         entry.querySelector('input:not([type="hidden"]), textarea, select')?.focus();
@@ -341,8 +343,10 @@ function initializeBidding(form) {
             status.textContent = 'Reading the PDF with OCR…';
             const response = await fetch(endpoint, { method: 'POST', headers, body: upload, credentials: 'same-origin' });
             const result = await readResponse(response);
-            lot.querySelector('[data-school-ids]').value = result.ids.join('\n');
+            await addSchoolIds(lot, result.ids);
             fileInput.value = '';
+            lot.querySelector('[data-school-file-name]').textContent = '';
+            button.hidden = true;
             status.textContent = `${result.reader === 'ocr' ? 'OCR' : 'AI'} found ${result.ids.length} School IDs. Review the list before saving.`;
         } catch (error) {
             status.textContent = error.message;
@@ -350,6 +354,211 @@ function initializeBidding(form) {
             button.disabled = fileInput.disabled = false;
         }
     }
+
+    function schoolIds(lot) {
+        const state = schoolTableStates.get(lot);
+        return state?.rows.map(row => row.schoolId) ?? [];
+    }
+
+    function syncSchoolIds(lot) {
+        lot.querySelector('[data-school-ids]').value = schoolIds(lot).join('\n');
+    }
+
+    function initializeSchoolTable(lot) {
+        if (schoolTableStates.has(lot)) return;
+        const rows = [...lot.querySelectorAll('[data-school-row]')].map(row => ({
+            schoolId: row.dataset.schoolId || '',
+            schoolName: row.dataset.schoolName || '',
+        })).filter(row => row.schoolId);
+        if (rows.length === 0) {
+            const ids = lot.querySelector('[data-school-ids]')?.value || '';
+            for (const schoolId of ids.split(/[\s,;]+/).filter(Boolean)) {
+                if (!rows.some(row => row.schoolId === schoolId)) rows.push({ schoolId, schoolName: '' });
+            }
+        }
+        schoolTableStates.set(lot, { rows, page: 1, editing: null });
+        renderSchoolTable(lot);
+    }
+
+    function renderSchoolTable(lot) {
+        const state = schoolTableStates.get(lot);
+        const body = lot.querySelector('[data-school-table-body]');
+        const query = lot.querySelector('[data-school-search]').value.trim().toLocaleLowerCase();
+        const filteredRows = state.rows.filter(row => `${row.schoolId} ${row.schoolName}`.toLocaleLowerCase().includes(query));
+        const pageSize = 5;
+        const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+        state.page = Math.min(state.page, pageCount);
+        const pageRows = filteredRows.slice((state.page - 1) * pageSize, state.page * pageSize);
+        body.replaceChildren();
+        for (const row of pageRows) {
+            const tr = document.createElement('tr');
+            tr.className = 'divide-y divide-slate-100';
+            const idCell = document.createElement('td');
+            idCell.className = 'px-4 py-3 font-medium text-slate-800';
+            idCell.textContent = row.schoolId;
+            const nameCell = document.createElement('td');
+            nameCell.className = 'px-4 py-3 text-slate-600';
+            nameCell.textContent = row.schoolName || 'Name not found in School Master';
+            const actionCell = document.createElement('td');
+            actionCell.className = 'px-4 py-3 text-right';
+            const edit = document.createElement('button');
+            edit.type = 'button';
+            edit.dataset.schoolAction = 'edit-row';
+            edit.dataset.schoolId = row.schoolId;
+            edit.className = 'rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50';
+            edit.textContent = 'Edit';
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.dataset.schoolAction = 'remove-row';
+            remove.dataset.schoolId = row.schoolId;
+            remove.className = 'rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50';
+            remove.textContent = 'Remove';
+            actionCell.append(edit, remove);
+            tr.append(idCell, nameCell, actionCell);
+            body.append(tr);
+        }
+        const empty = lot.querySelector('[data-school-empty]');
+        empty.hidden = state.rows.length > 0;
+        const pagination = lot.querySelector('[data-school-pagination]');
+        pagination.hidden = filteredRows.length <= pageSize;
+        lot.querySelector('[data-school-page-status]').textContent = filteredRows.length ? `Showing ${(state.page - 1) * pageSize + 1}–${Math.min(state.page * pageSize, filteredRows.length)} of ${filteredRows.length}` : 'No matching schools';
+        lot.querySelector('[data-school-action="page-prev"]').disabled = state.page <= 1;
+        lot.querySelector('[data-school-action="page-next"]').disabled = state.page >= pageCount;
+        syncSchoolIds(lot);
+    }
+
+    async function fetchSchoolNames(lot, ids) {
+        if (!ids.length) return new Map();
+        const schools = new Map();
+        for (let offset = 0; offset < ids.length; offset += 50) {
+            const url = new URL(lot.dataset.schoolSearchEndpoint, window.location.origin);
+            if (lot.dataset.projectId) url.searchParams.set('project_id', lot.dataset.projectId);
+            ids.slice(offset, offset + 50).forEach(id => url.searchParams.append('ids[]', id));
+            const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.message || 'School names could not be loaded.');
+            for (const school of data.data || []) schools.set(String(school.school_id), school.school_name || '');
+        }
+        return schools;
+    }
+
+    async function addSchoolIds(lot, rawIds) {
+        initializeSchoolTable(lot);
+        const state = schoolTableStates.get(lot);
+        const ids = [...new Set(rawIds.map(id => String(id).trim()).filter(Boolean))];
+        const newIds = ids.filter(id => !state.rows.some(row => row.schoolId === id));
+        if (newIds.length > 500 - state.rows.length) throw new Error('A lot may contain at most 500 School IDs.');
+        let names = new Map();
+        try {
+            names = await fetchSchoolNames(lot, ids);
+        } catch (error) {
+            lot.querySelector('[data-school-scan-message]').textContent = error.message;
+        }
+        for (const schoolId of ids) {
+            const existing = state.rows.find(row => row.schoolId === schoolId);
+            if (existing) {
+                if (names.has(schoolId)) existing.schoolName = names.get(schoolId);
+            } else if (state.rows.length < 500) {
+                state.rows.push({ schoolId, schoolName: names.get(schoolId) || '' });
+            }
+        }
+        state.page = Math.max(1, Math.ceil(state.rows.length / 5));
+        renderSchoolTable(lot);
+    }
+
+    form.addEventListener('click', async event => {
+        const button = event.target.closest('[data-school-action]');
+        if (!button || !form.contains(button)) return;
+        const lot = button.closest('[data-bidding-lot]');
+        if (!lot) return;
+        initializeSchoolTable(lot);
+        const state = schoolTableStates.get(lot);
+        const action = button.dataset.schoolAction;
+        if (action === 'bulk-open') {
+            const panel = lot.querySelector('[data-school-bulk-panel]');
+            panel.hidden = !panel.hidden;
+            if (!panel.hidden) {
+                lot.querySelector('[data-school-bulk-input]').value = '';
+                lot.querySelector('[data-school-bulk-input]').focus();
+            }
+        } else if (action === 'bulk-cancel') {
+            lot.querySelector('[data-school-bulk-panel]').hidden = true;
+        } else if (action === 'bulk-save') {
+            const ids = (lot.querySelector('[data-school-bulk-input]').value.match(/[^\s,;]+/g) || []);
+            if (ids.length > 500) {
+                lot.querySelector('[data-school-scan-message]').textContent = 'Enter no more than 500 School IDs for this lot.';
+                return;
+            }
+            try {
+                await addSchoolIds(lot, ids);
+                lot.querySelector('[data-school-bulk-panel]').hidden = true;
+                lot.querySelector('[data-school-scan-message]').textContent = `${ids.length} School IDs added to this lot.`;
+            } catch (error) {
+                lot.querySelector('[data-school-scan-message]').textContent = error.message;
+            }
+        } else if (action === 'upload-open') {
+            lot.querySelector('[data-school-list-file]').click();
+        } else if (action === 'edit-row') {
+            const row = state.rows.find(item => item.schoolId === button.dataset.schoolId);
+            if (!row) return;
+            state.editing = row.schoolId;
+            const panel = lot.querySelector('[data-school-edit-panel]');
+            panel.hidden = false;
+            panel.querySelector('[data-school-edit-id]').value = row.schoolId;
+            panel.querySelector('[data-school-edit-id]').focus();
+        } else if (action === 'edit-cancel') {
+            state.editing = null;
+            lot.querySelector('[data-school-edit-panel]').hidden = true;
+        } else if (action === 'edit-save') {
+            const input = lot.querySelector('[data-school-edit-id]');
+            const schoolId = input.value.trim();
+            if (!schoolId || state.rows.some(row => row.schoolId === schoolId && row.schoolId !== state.editing)) {
+                input.setCustomValidity(schoolId ? 'This School ID is already in the lot.' : 'Enter a School ID.');
+                input.reportValidity();
+                return;
+            }
+            input.setCustomValidity('');
+            const row = state.rows.find(item => item.schoolId === state.editing);
+            if (row) {
+                row.schoolId = schoolId;
+                try {
+                    const names = await fetchSchoolNames(lot, [schoolId]);
+                    row.schoolName = names.get(schoolId) || '';
+                } catch (error) {
+                    lot.querySelector('[data-school-scan-message]').textContent = error.message;
+                }
+            }
+            state.editing = null;
+            lot.querySelector('[data-school-edit-panel]').hidden = true;
+            renderSchoolTable(lot);
+        } else if (action === 'remove-row') {
+            state.rows = state.rows.filter(row => row.schoolId !== button.dataset.schoolId);
+            renderSchoolTable(lot);
+        } else if (action === 'page-prev' || action === 'page-next') {
+            state.page += action === 'page-prev' ? -1 : 1;
+            renderSchoolTable(lot);
+        }
+    });
+
+    form.addEventListener('input', event => {
+        if (event.target.matches('[data-school-search]')) {
+            const lot = event.target.closest('[data-bidding-lot]');
+            const state = schoolTableStates.get(lot);
+            if (state) {
+                state.page = 1;
+                renderSchoolTable(lot);
+            }
+        }
+    });
+
+    form.addEventListener('change', event => {
+        if (event.target.matches('[data-school-list-file]')) {
+            const lot = event.target.closest('[data-bidding-lot]');
+            const button = lot.querySelector('[data-bidding-action="scan-school-list"]');
+            button.hidden = !event.target.files.length;
+            lot.querySelector('[data-school-file-name]').textContent = event.target.files[0]?.name || '';
+        }
+    });
 
     form.addEventListener('click', async event => {
         const button = event.target.closest('[data-bidding-action]');
@@ -419,6 +628,7 @@ function initializeBidding(form) {
     });
     syncProjectCode();
     syncStatusSections();
+    allLots().forEach(initializeSchoolTable);
     form.querySelectorAll('[data-location]').forEach(syncLocationValue);
     form.querySelectorAll('[data-collection]').forEach(initializeCounter);
     recalculate();

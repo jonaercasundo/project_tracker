@@ -725,6 +725,28 @@ class ProjectDeliveryProgressService
         return $query->orderBy('p.project_id');
     }
 
+    /**
+     * @param  list<int>  $projectIds
+     * @return Collection<int, object>
+     */
+    public function lifecycleCounts(array $projectIds): Collection
+    {
+        $filters = ['project_ids' => $projectIds, 'active_only' => false];
+        $receipts = DB::query()->fromSub($this->receipts($filters), 'receipt');
+        foreach (['billing' => ['for_billing', 'billed'], 'billed' => ['billed']] as $stage => $statuses) {
+            $receipts->leftJoinSub($this->deliveryStatusDrRows($filters, $statuses), $stage, function (JoinClause $join) use ($stage): void {
+                $this->matchReceipt($join, 'receipt', $stage);
+            });
+        }
+
+        return $receipts->select('receipt.project_id')
+            ->selectRaw('COUNT(*) as total_deliveries_count, SUM(receipt.is_completed) as completed_deliveries_count')
+            ->selectRaw('COUNT(billing.dr_no) as billing_drs_count, COUNT(billed.dr_no) as billed_drs_count')
+            ->groupBy('receipt.project_id')
+            ->get()
+            ->keyBy('project_id');
+    }
+
     /** @param array<string, mixed> $filters */
     public function deliveryMetrics(array $filters): ?object
     {

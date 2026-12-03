@@ -11,12 +11,11 @@
         @if ($errors->any())<div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"><ul class="list-inside list-disc">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
         @php
-            $stageIndex = array_search($displayState['effective_stage'], $stages, true);
-            $progress = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
+            $progress = count($stages) > 1 ? round(($currentStageIndex / (count($stages) - 1)) * 100) : 0;
         @endphp
         <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
             <div class="flex flex-wrap items-start justify-between gap-4">
-                <div><div class="flex flex-wrap items-center gap-2"><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{{ $displayState['effective_stage'] }}</span>@if($track->outcome)<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-950">{{ $track->outcome }}</span>@endif</div><p class="mt-2 text-xs text-slate-600">{{ $displayState['linked'] ? 'Effective stage follows Project List status.' : 'Unlinked: bidding stage is provisional.' }} Bidding status: {{ $displayState['bidding_status'] ?? 'Not linked' }}.</p>@if($displayState['discrepancy'])<p class="mt-2 rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950">Status discrepancy: Bidding and Project List are at different stages.</p>@endif</div>
+                <div><div class="flex flex-wrap items-center gap-2"><span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{{ $displayState['effective_stage'] }}</span>@if($track->outcome)<span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-950">{{ $track->outcome }}</span>@endif</div><p class="mt-2 text-xs text-slate-600">@if ($displayState['project_status'] !== $track->project?->status) Effective stage reflects project delivery and billing records. @elseif ($displayState['linked']) Effective stage follows Project List status. @else Unlinked: bidding stage is provisional. @endif Bidding status: {{ $displayState['bidding_status'] ?? 'Not linked' }}.</p>@if($displayState['discrepancy'])<p class="mt-2 rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-950">Status discrepancy: Bidding and Project List are at different stages.</p>@endif</div>
                 <div class="text-right"><p class="text-[10px] font-bold uppercase tracking-wide text-slate-500">Operational status</p><p class="mt-1 text-sm font-semibold text-slate-900">{{ $operationalStatus ?? 'Not linked' }}</p></div>
             </div>
             <div class="mt-5 h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-600" style="width: {{ $progress }}%"></div></div>
@@ -30,9 +29,8 @@
         <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
             <h2 class="text-sm font-bold text-amber-950">Pending requirements</h2>
             <ul class="mt-2 list-inside list-disc space-y-1 text-xs text-amber-900">
-                @unless($hasVerifiedNoa)<li>Official NOA verification is pending.</li>@endunless
-                @if($hasVerifiedNoa && !$hasVerifiedNtp)<li>Official NTP verification is pending.</li>@endif
-                @if($hasVerifiedNtp)<li>Implementation is enabled. Customer acceptance for all required deliveries still needs verification before the Project List can show Delivered.</li>@endif
+                @unless($hasVerifiedNoa)<li>No official NOA verification on file.</li>@endunless
+                @if($hasVerifiedNoa && !$hasVerifiedNtp)<li>No official NTP verification on file.</li>@endif
                 @if($track->owner)<li>Responsible user: {{ $track->owner->name }}.</li>@else<li>Assign a responsible user and next action.</li>@endif
             </ul>
         </section>
@@ -41,6 +39,28 @@
             <div class="space-y-4 xl:col-span-2">
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold text-slate-900">Stage history</h2>
+                    <p class="mt-1 text-xs text-slate-600">Earlier milestones are inferred from the current stage. Recorded events appear below.</p>
+                    <ol class="mt-4 space-y-2 text-xs">
+                        @foreach ($stages as $index => $stage)
+                            <li class="flex items-center justify-between gap-3">
+                                <span class="font-semibold {{ $index === $currentStageIndex ? 'text-blue-800' : 'text-slate-900' }}" @if ($index === $currentStageIndex) aria-current="step" @endif>{{ $stage }}</span>
+                                <span class="text-slate-600">
+                                    @if ($stage === 'Delivery' && $operational && $operational->total_deliveries_count > 0)
+                                        {{ number_format($operational->completed_deliveries_count) }} of {{ number_format($operational->total_deliveries_count) }} delivery receipts completed
+                                    @elseif ($stage === 'Billing' && $operational && $operational->billing_drs_count > 0)
+                                        {{ number_format($operational->billing_drs_count - $operational->billed_drs_count) }} for billing · {{ number_format($operational->billed_drs_count) }} billed
+                                    @elseif ($index === $currentStageIndex)
+                                        {{ $stage === 'Completed' ? 'Completed' : 'Current stage' }}
+                                    @elseif ($currentStageIndex !== false && $index < $currentStageIndex)
+                                        Completed
+                                    @else
+                                        Upcoming
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ol>
+                    <h3 class="mt-5 text-xs font-bold text-slate-900">Recorded events</h3>
                     <ol class="mt-4 space-y-4 border-l-2 border-slate-100 pl-4">
                         @forelse($track->events as $event)
                             <li class="relative"><span class="absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full bg-blue-600 ring-4 ring-white"></span><p class="text-xs font-semibold text-slate-900">{{ str_replace('_', ' ', ucfirst($event->event_type)) }}@if($event->to_stage) · {{ $event->to_stage }}@endif @if($event->outcome) · {{ $event->outcome }}@endif</p><p class="mt-1 text-[11px] text-slate-500">{{ $event->actor?->name ?? 'System' }} · {{ $event->created_at?->format('M j, Y g:i A') }}</p>@if($event->note)<p class="mt-1 text-xs text-slate-700">{{ $event->note }}</p>@endif @if(in_array($event->event_type, ['noa_verified', 'ntp_verified'], true))<p class="mt-1 text-[11px] text-slate-600">Reference {{ $event->metadata['reference'] ?? '—' }} · Document #{{ $event->metadata['document_id'] ?? '—' }} v{{ $event->metadata['document_version'] ?? '—' }} · {{ $event->metadata['event_date'] ?? $event->metadata['notice_date'] ?? '—' }}@if($event->metadata['effectivity_date'] ?? null) · Effective {{ $event->metadata['effectivity_date'] }}@endif</p>@endif</li>

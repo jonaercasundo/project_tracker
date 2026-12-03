@@ -108,6 +108,34 @@ it('shows ongoing delivery as Implementation when bidding is Awarded', function 
         ->assertDontSee('Status discrepancy');
 });
 
+it('shows billing and partial delivery on a legacy bidding track with a verified project link', function () {
+    $records = lifecycleRecords();
+    $project = $records['project'];
+    $project->update(['company_id' => null, 'status' => 'Ongoing']);
+    $this->signInBiddingUser();
+    $this->post(route('operations.lifecycle.store'), ['bidding_id' => $records['bidding']->getKey()])
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $track = ProjectLifecycleTrack::query()->sole();
+    $track->update(['project_id' => null, 'scope_key' => 'bidding:'.$records['bidding']->getKey()]);
+
+    DB::table('deliveries')->insert([
+        ['delivery_id' => 1, 'project_id' => $project->project_id, 'dr_no' => 'DR-001', 'status' => 'accepted'],
+        ['delivery_id' => 2, 'project_id' => $project->project_id, 'dr_no' => 'DR-002', 'status' => 'pending'],
+    ]);
+    DB::table('delivery_billing_records')->insert(['delivery_id' => 1, 'status' => 'for_billing']);
+
+    $this->get(route('operations.lifecycle.show', $track))
+        ->assertViewHas('operationalStatus', 'For Billing')
+        ->assertSeeTextInOrder([
+            'Stage history', 'Entry', 'Completed', 'Preparation', 'Submitted', 'Evaluation', 'Awarded',
+            'Contract Processing', 'Implementation', 'Delivery', '1 of 2 delivery receipts completed',
+            'Billing', '1 for billing', '0 billed', 'Completed', 'Upcoming', 'Recorded events', 'Tracking started',
+        ]);
+
+    expect($track->fresh()->project_id)->toBeNull()
+        ->and($track->events()->count())->toBe(1);
+});
+
 it('shows the current Project List stage when bidding is still Draft', function (string $projectStatus, string $expectedStage) {
     $records = lifecycleRecords();
     $records['project']->update(['status' => $projectStatus]);

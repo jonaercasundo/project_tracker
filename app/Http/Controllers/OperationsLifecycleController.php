@@ -276,29 +276,9 @@ class OperationsLifecycleController extends Controller
         $pageRows = $sourceRows->forPage($currentPage, $perPage)->values();
         $projectIds = $pageRows->pluck('project')->filter()->pluck('project_id')->map(fn ($projectId): int => (int) $projectId)->unique()->values()->all();
         if ($projectIds !== []) {
-            $operationalProjects = collect($deliveryProgress->report([
-                'project_ids' => $projectIds,
-                'active_only' => false,
-            ])['projects'])->keyBy('project_id');
+            $operationalProjects = $deliveryProgress->lifecycleCounts($projectIds);
             $pageRows->transform(function (array $row) use ($operationalProjects): array {
-                $projectId = $row['project']?->project_id;
-                $operational = $projectId === null ? null : $operationalProjects->get($projectId);
-                $pipeline = $operational['operational_pipeline'] ?? null;
-                if ($pipeline === null) {
-                    return $row;
-                }
-
-                $billingCount = (int) ($pipeline['billing']['completed'] ?? 0);
-                $billedCount = (int) ($pipeline['billed']['completed'] ?? 0);
-                $deliveryCount = (int) ($operational['total_deliveries_count'] ?? 0);
-                $completedDeliveryCount = (int) ($operational['completed_deliveries_count'] ?? 0);
-                if ($billingCount > 0) {
-                    $row['display']['effective_stage'] = 'Billing';
-                    $row['display']['project_status'] = $billedCount >= $billingCount ? 'Billed' : 'For Billing';
-                } elseif ($deliveryCount > 0) {
-                    $row['display']['effective_stage'] = 'Delivery';
-                    $row['display']['project_status'] = $completedDeliveryCount >= $deliveryCount ? 'Delivered' : 'PDI';
-                }
+                $row['display'] = $this->withOperationalStage($row['display'], $operationalProjects->get($row['project']?->project_id));
 
                 return $row;
             });
@@ -495,13 +475,40 @@ class OperationsLifecycleController extends Controller
         return redirect()->route('operations.lifecycle.show', $track)->with('success', 'Lifecycle tracking started for the existing record.');
     }
 
-    public function show(Request $request, ProjectLifecycleTrack $track, ProjectLifecycleService $lifecycle, ProjectLifecycleSourceMatcher $matcher): View
+    /**
+     * @param  array{bidding_status: ?string, project_status: ?string, effective_stage: string, linked: bool, discrepancy: bool}  $state
+     * @return array{bidding_status: ?string, project_status: ?string, effective_stage: string, linked: bool, discrepancy: bool}
+     */
+    private function withOperationalStage(array $state, ?object $operational): array
+    {
+        if ($operational === null || $state['effective_stage'] === 'Completed' || $state['project_status'] === 'Cancelled') {
+            return $state;
+        }
+
+        if ($operational->billing_drs_count > 0) {
+            $state['effective_stage'] = 'Billing';
+            $state['project_status'] = $operational->billed_drs_count >= $operational->billing_drs_count ? 'Billed' : 'For Billing';
+        } elseif ($operational->total_deliveries_count > 0 && $state['effective_stage'] !== 'Billing') {
+            $state['effective_stage'] = 'Delivery';
+            $state['project_status'] = $operational->completed_deliveries_count >= $operational->total_deliveries_count ? 'Delivered' : 'PDI';
+        }
+
+        return $state;
+    }
+
+    public function show(Request $request, ProjectLifecycleTrack $track, ProjectLifecycleService $lifecycle, ProjectLifecycleSourceMatcher $matcher, ProjectDeliveryProgressService $deliveryProgress): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $this->requireMmcCompany($request->user());
         abort_unless((int) $track->company_id === (int) $company->company_id, 404);
 
         $track->load(['project', 'bidding.documents.folder', 'legacyLot', 'biddingLot', 'owner', 'events.actor']);
+        if (! $track->project && $track->bidding) {
+            $verifiedProject = $lifecycle->verifiedProjectForBidding($track->bidding);
+            if ($verifiedProject && ($verifiedProject->company_id === null || (int) $verifiedProject->company_id === (int) $company->company_id)) {
+                $track->setRelation('project', $verifiedProject);
+            }
+        }
         if (! $track->project && $track->bidding) {
             $candidates = $matcher->candidates($track->bidding, $company);
             $candidate = $candidates->count() === 1 ? $candidates->first()['project'] : null;
@@ -539,6 +546,10 @@ class OperationsLifecycleController extends Controller
         $documents = $track->bidding?->documents ?? collect();
         $pplLink = $this->verifiedPplLink($track);
         $displayState = $lifecycle->displayState($track->project, $track->bidding);
+        $operational = $track->project
+            ? $deliveryProgress->lifecycleCounts([(int) $track->project->project_id])->get($track->project->project_id)
+            : null;
+        $displayState = $this->withOperationalStage($displayState, $operational);
         $lifecycleStages = array_keys(config('project_lifecycle.stages'));
         $awardStageIndex = array_search('Awarded', $lifecycleStages, true);
         $currentStageIndex = array_search($displayState['effective_stage'], $lifecycleStages, true);
@@ -573,6 +584,8 @@ class OperationsLifecycleController extends Controller
             'stages' => array_keys(config('project_lifecycle.stages')),
             'pplLink' => $pplLink,
             'operationalStatus' => $currentStatus,
+            'operational' => $operational,
+            'currentStageIndex' => $currentStageIndex,
             'displayState' => $displayState,
             'contractAmount' => $currentValue,
             'abc' => $currentAbc,

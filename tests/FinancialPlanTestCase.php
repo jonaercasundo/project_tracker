@@ -19,6 +19,8 @@ class FinancialPlanTestCase extends BiddingTestCase
         $migrations[] = 'database/migrations/2026_10_22_033928_create_mmc_ppl_source_links_and_add_source_ownership.php';
         $migrations[] = 'database/migrations/2026_10_22_044840_create_project_lifecycle_monitoring_tables.php';
 
+        $migrations[] = 'tests/Fixtures/lifecycle_delivery_schema.php';
+
         return ['--path' => $migrations];
     }
 }

@@ -22,7 +22,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-sm font-bold text-slate-900">Lifecycle monitoring</h2>
-                        <p class="mt-1 text-xs text-slate-500">{{ $metrics['tracked_records'] }} explicitly tracked project or lot records.</p>
+                        <p class="mt-1 text-xs text-slate-500">{{ $records->total() }} Project List and Bidding records.</p>
                     </div>
                     <span class="rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold text-blue-800">Project List status stays authoritative</span>
                 </div>
@@ -41,32 +41,37 @@
                         <tr><th class="px-4 py-3">Project / Lot</th><th class="px-4 py-3">Agency</th><th class="px-4 py-3">Effective lifecycle stage</th><th class="px-4 py-3">Project List / Bidding status</th><th class="px-4 py-3">Next action / deadline</th><th class="px-4 py-3">Owner</th><th class="px-4 py-3">Values</th><th class="px-4 py-3">Open</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse ($tracks as $track)
+                        @forelse ($records as $record)
                             @php
-                                $title = $track->project?->project_name ?? $track->bidding?->project_name ?? 'Existing record';
-                                $lotName = $track->legacyLot?->lot_name ?? $track->biddingLot?->lot_no;
-                                $display = $track->display_state;
+                                $track = $record['track'];
+                                $project = $record['project'];
+                                $bidding = $record['bidding'];
+                                $title = $project?->project_name ?? $bidding?->project_name ?? 'Existing record';
+                                $lotName = $record['lot_label'];
+                                $display = $record['display'];
                                 $stageIndex = array_search($display['effective_stage'], $stages, true);
                                 $stagePercent = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
-                                $isOverdue = $track->outcome === null && $track->next_action_due_at?->isPast();
+                                $nextActionDueAt = $track?->next_action_due_at;
+                                $isOverdue = $track?->outcome === null && $nextActionDueAt?->isPast();
+                                $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
                             @endphp
                             <tr class="align-top hover:bg-slate-50/70">
-                                <td class="max-w-[280px] px-4 py-4"><a href="{{ route($readOnly ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track) }}" class="line-clamp-2 font-semibold text-slate-900 hover:text-blue-700" title="{{ $title }}">{{ $title }}</a><p class="mt-1 text-[10px] text-slate-500">{{ $lotName ? 'Lot '.$lotName : 'Project level' }} · Project #{{ $track->project_id ?? 'Unlinked' }} · Bidding #{{ $track->project_information_id ?? 'Unlinked' }}</p><p class="mt-1 text-[10px] text-slate-500">Project ref {{ $track->project?->ref_no ?? '—' }} · Bidding ref {{ $track->bidding?->reference_no ?? '—' }}</p></td>
-                                <td class="px-4 py-4 text-slate-600">{{ $track->project?->agency ?? $track->bidding?->procuring_entity ?? '—' }}</td>
-                                <td class="min-w-40 px-4 py-4"><div class="flex items-center gap-2"><span class="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800">{{ $display['effective_stage'] }}</span>@if($track->outcome)<span class="rounded-full bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ $track->outcome }}</span>@endif</div>@if($lotName)<p class="mt-1 text-[10px] text-slate-600">Tracked lot stage: {{ $track->current_stage }} (separate)</p>@endif<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-600" style="width: {{ $stagePercent }}%"></div></div><span class="sr-only">{{ $stagePercent }} percent through the configured lifecycle</span></td>
-                                <td class="px-4 py-4"><span class="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{{ $display['project_status'] ?? 'Unlinked' }}</span>@if($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif<p class="mt-2 text-[10px] text-slate-500">Bidding: {{ $display['bidding_status'] ?? '—' }}</p></td>
-                                <td class="max-w-48 px-4 py-4"><p class="line-clamp-2 text-slate-800">{{ $track->next_action ?: 'No action recorded' }}</p><p class="mt-1 font-medium {{ $isOverdue ? 'text-rose-700' : 'text-slate-500' }}">{{ $track->next_action_due_at?->format('M j, Y') ?? 'No deadline' }}{{ $isOverdue ? ' · Overdue' : '' }}</p></td>
-                                <td class="px-4 py-4 text-slate-600">{{ $track->owner?->name ?? 'Unassigned' }}</td>
-                                <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $track->project?->contract_amount ? '₱'.number_format((float) $track->project->contract_amount, 2) : '—' }}</td>
-                                <td class="px-4 py-4"><a href="{{ route($readOnly ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track) }}" class="font-semibold text-blue-700 hover:underline">Details</a></td>
+                                <td class="max-w-[280px] px-4 py-4"><a href="{{ $record['detail_url'] }}" class="line-clamp-2 font-semibold text-slate-900 hover:text-blue-700" title="{{ $title }}">{{ $title }}</a><p class="mt-1 text-[10px] text-slate-500">{{ $lotName ? ($track ? 'Lot ' : '').$lotName : 'Project level' }}  |  Project #{{ $project?->project_id ?? 'Unlinked' }}  |  Bidding #{{ $bidding?->getKey() ?? 'Unlinked' }}</p><p class="mt-1 text-[10px] text-slate-500">Project ref {{ $project?->ref_no ?? '-' }}  |  Bidding ref {{ $bidding?->reference_no ?? '-' }}</p></td>
+                                <td class="px-4 py-4 text-slate-600">{{ $project?->agency ?? $bidding?->procuring_entity ?? '-' }}</td>
+                                <td class="min-w-40 px-4 py-4"><div class="flex items-center gap-2"><span class="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800">{{ $display['effective_stage'] }}</span>@if($track?->outcome)<span class="rounded-full bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ $track->outcome }}</span>@endif</div>@if($track && $lotName)<p class="mt-1 text-[10px] text-slate-600">Tracked lot stage: {{ $track->current_stage }} (separate)</p>@endif<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-600" style="width: {{ $stagePercent }}%"></div></div><span class="sr-only">{{ $stagePercent }} percent through the configured lifecycle</span></td>
+                                <td class="px-4 py-4"><span class="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{{ $display['project_status'] ?? 'Unlinked' }}</span>@if($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif<p class="mt-2 text-[10px] text-slate-500">Bidding: {{ $display['bidding_status'] ?? '-' }}</p></td>
+                                <td class="max-w-48 px-4 py-4"><p class="line-clamp-2 text-slate-800">{{ $track?->next_action ?: 'No action recorded' }}</p><p class="mt-1 font-medium {{ $isOverdue ? 'text-rose-700' : 'text-slate-500' }}">{{ $nextActionDueAt?->format('M j, Y') ?? 'No deadline' }}{{ $isOverdue ? '  |  Overdue' : '' }}</p></td>
+                                <td class="px-4 py-4 text-slate-600">{{ $track?->owner?->name ?? 'Unassigned' }}</td>
+                                <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>
+                                <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $track ? 'Details' : 'View' }}</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="8" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No lifecycle records match these filters.</p><p class="mt-1 text-xs text-slate-500">Start tracking an existing Bidding or Project List record below. This will not create or change a project master.</p></td></tr>
+                            <tr><td colspan="8" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            <div class="border-t border-slate-100 px-4 py-3">{{ $tracks->links() }}</div>
+            <div class="border-t border-slate-100 px-4 py-3">{{ $records->links() }}</div>
         </section>
 
         @if($readOnly)

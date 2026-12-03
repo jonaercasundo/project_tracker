@@ -23,6 +23,8 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
@@ -64,7 +66,7 @@ class OperationsLifecycleController extends Controller
         return back()->with('success', 'Existing Bidding and Project List records linked. Their statuses were not changed.');
     }
 
-    public function index(Request $request, ProjectLifecycleService $lifecycle, ProjectLifecycleSourceMatcher $matcher): View
+    public function index(Request $request, ProjectLifecycleService $lifecycle): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $this->requireMmcCompany($request->user());
@@ -176,16 +178,10 @@ class OperationsLifecycleController extends Controller
                 ->orWhereHas('biddingLot', fn ($lots) => $lots->where('lot_no', $lot)));
         }
 
-        $tracks = $tracksQuery->latest('updated_at')->paginate(20)->withQueryString();
-        $tracks->getCollection()->each(function (ProjectLifecycleTrack $track) use ($lifecycle): void {
+        $tracks = $tracksQuery->latest('updated_at')->get();
+        $tracks->each(function (ProjectLifecycleTrack $track) use ($lifecycle): void {
             $track->setAttribute('display_state', $lifecycle->displayState($track->project, $track->bidding));
         });
-        $owners = User::query()->whereHas('companies', fn ($users) => $users->where('companies.company_id', $company->company_id))
-            ->orderBy('name')->get(['user_id', 'name']);
-        $biddingAgencyQuery = $this->scopeCompanyOwned(ProjectInformation::query(), 'project_information', $company);
-        $projectAgencyQuery = $this->scopeCompanyOwned(Project::query(), 'projects', $company);
-        $agencies = $biddingAgencyQuery->whereNotNull('procuring_entity')->distinct()->orderBy('procuring_entity')->pluck('procuring_entity')
-            ->merge($projectAgencyQuery->whereNotNull('agency')->distinct()->orderBy('agency')->pluck('agency'))->unique()->sort()->values();
         $biddingsQuery = $this->scopeCompanyOwned(ProjectInformation::query()->with('lots'), 'project_information', $company);
         if ($search !== '') {
             $biddingsQuery->where(fn ($query) => $query->where('project_name', 'like', '%'.$search.'%')
@@ -238,8 +234,8 @@ class OperationsLifecycleController extends Controller
             $biddingsQuery->whereNotNull('bid_submission_deadline')->whereDate('bid_submission_deadline', '<', today())
                 ->whereNotIn('status', ['Awarded', 'Cancelled', 'Completed']);
         }
-        $existingBiddings = $biddingsQuery->latest('id')->paginate(12, ['*'], 'bids_page')->withQueryString();
-        $pageBiddings = $existingBiddings->getCollection();
+        $biddings = $biddingsQuery->latest('id')->get();
+        $pageBiddings = $biddings;
         if (Schema::hasColumn('projects', 'project_information_id')) {
             $projectMatches = $this->scopeCompanyOwned(Project::query(), 'projects', $company)
                 ->whereIn('project_information_id', $pageBiddings->modelKeys())->get()->groupBy('project_information_id');
@@ -263,34 +259,126 @@ class OperationsLifecycleController extends Controller
             $bidding->setRelation('verifiedLifecycleProject', $project);
             $bidding->setAttribute('display_state', $lifecycle->displayState($project, $bidding));
         });
-        $availableBiddings = $this->scopeCompanyOwned(ProjectInformation::query()->with('lots'), 'project_information', $company)->latest('id')->limit(100)->get();
-        $availableProjects = $this->scopeCompanyOwned(Project::query(), 'projects', $company)->orderByDesc('project_id')->limit(100)->get();
-        $availableLegacyLots = Lot::query()->with('project')->whereHas('project', fn ($projects) => $this->scopeCompanyOwned($projects, 'projects', $company))
-            ->orderBy('project_id')->orderBy('lot_name')->limit(500)->get();
-        $availableBiddingLots = ProjectLot::query()->with('project')->whereHas('project', fn ($biddings) => $this->scopeCompanyOwned($biddings, 'project_information', $company))
-            ->orderBy('project_id')->orderBy('lot_no')->limit(500)->get();
+        $projectsQuery = $this->scopeCompanyOwned(Project::query(), 'projects', $company);
+        if ($search !== '') {
+            $projectsQuery->where(fn ($query) => $query->where('project_name', 'like', '%'.$search.'%')
+                ->orWhere('project_code', 'like', '%'.$search.'%')->orWhere('ref_no', 'like', '%'.$search.'%'));
+        }
+        $projects = $projectsQuery->orderByDesc('project_id')->get();
+        $sourceRows = $this->buildLifecycleIndexRows($tracks, $biddings, $projects, $lifecycle);
+        $perPage = 20;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $records = new LengthAwarePaginator(
+            $sourceRows->forPage($currentPage, $perPage)->values(),
+            $sourceRows->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
 
         return view('operation.lifecycle.index', [
-            'tracks' => $tracks,
-            'existingBiddings' => $existingBiddings,
+            'records' => $records,
             'filters' => $filters,
-            'owners' => $owners,
-            'agencies' => $agencies,
             'stages' => array_keys(config('project_lifecycle.stages')),
-            'outcomes' => config('project_lifecycle.outcomes'),
-            'statuses' => array_unique(array_merge(
-                array_keys(config('project_lifecycle.project_status_mapping')),
-                array_keys(config('project_lifecycle.bidding_status_mapping')),
-                config('project_lifecycle.outcomes'),
-            )),
-            'availableBiddings' => $availableBiddings,
-            'availableProjects' => $availableProjects,
-            'availableLegacyLots' => $availableLegacyLots,
-            'availableBiddingLots' => $availableBiddingLots,
-            'metrics' => $this->dashboardMetrics($company),
             'readOnly' => request()->routeIs('finance.operations.lifecycle.*'),
-            'canReconcile' => $matcher->supportsDurableLinks(),
         ]);
+    }
+
+    /**
+     * Combine explicit lifecycle tracking rows with all matching Project List and Bidding records.
+     *
+     * @param  Collection<int, ProjectLifecycleTrack>  $tracks
+     * @param  Collection<int, ProjectInformation>  $biddings
+     * @param  Collection<int, Project>  $projects
+     * @return Collection<int, array{track: ?ProjectLifecycleTrack, project: ?Project, bidding: ?ProjectInformation, display: array{bidding_status: ?string, project_status: ?string, effective_stage: string, linked: bool, discrepancy: bool}, lot_label: ?string, detail_url: string, sort_timestamp: int}>
+     */
+    private function buildLifecycleIndexRows(Collection $tracks, Collection $biddings, Collection $projects, ProjectLifecycleService $lifecycle): Collection
+    {
+        $rows = collect();
+        $coveredProjectIds = [];
+        $coveredBiddingIds = [];
+
+        foreach ($tracks as $track) {
+            $project = $track->project;
+            $bidding = $track->bidding;
+            if ($bidding) {
+                $bidding = $biddings->first(fn (ProjectInformation $candidate): bool => (int) $candidate->getKey() === (int) $bidding->getKey()) ?? $bidding;
+            }
+            if ($project && ! $bidding) {
+                $bidding = $biddings->first(fn (ProjectInformation $candidate): bool => $candidate->verifiedLifecycleProject?->project_id === $project->project_id);
+            }
+            if ($bidding && ! $project) {
+                $project = $bidding->verifiedLifecycleProject;
+            }
+            if ($project) {
+                $coveredProjectIds[(string) $project->getKey()] = true;
+            }
+            if ($bidding) {
+                $coveredBiddingIds[(string) $bidding->getKey()] = true;
+            }
+
+            $rows->push($this->lifecycleIndexRow($track, $project, $bidding, $lifecycle));
+        }
+
+        foreach ($biddings as $bidding) {
+            $project = $bidding->verifiedLifecycleProject;
+            if (isset($coveredBiddingIds[(string) $bidding->getKey()])
+                || ($project && isset($coveredProjectIds[(string) $project->getKey()]))) {
+                continue;
+            }
+
+            if ($project) {
+                $coveredProjectIds[(string) $project->getKey()] = true;
+            }
+            $coveredBiddingIds[(string) $bidding->getKey()] = true;
+            $rows->push($this->lifecycleIndexRow(null, $project, $bidding, $lifecycle));
+        }
+
+        foreach ($projects as $project) {
+            if (isset($coveredProjectIds[(string) $project->getKey()])) {
+                continue;
+            }
+
+            $bidding = $biddings->first(fn (ProjectInformation $candidate): bool => $candidate->verifiedLifecycleProject?->project_id === $project->project_id);
+            if ($bidding && isset($coveredBiddingIds[(string) $bidding->getKey()])) {
+                continue;
+            }
+
+            $coveredProjectIds[(string) $project->getKey()] = true;
+            if ($bidding) {
+                $coveredBiddingIds[(string) $bidding->getKey()] = true;
+            }
+            $rows->push($this->lifecycleIndexRow(null, $project, $bidding, $lifecycle));
+        }
+
+        return $rows->sortByDesc('sort_timestamp')->values();
+    }
+
+    /** @return array{track: ?ProjectLifecycleTrack, project: ?Project, bidding: ?ProjectInformation, display: array{bidding_status: ?string, project_status: ?string, effective_stage: string, linked: bool, discrepancy: bool}, lot_label: ?string, detail_url: string, sort_timestamp: int} */
+    private function lifecycleIndexRow(?ProjectLifecycleTrack $track, ?Project $project, ?ProjectInformation $bidding, ProjectLifecycleService $lifecycle): array
+    {
+        $lotLabel = $track?->legacyLot?->lot_name ?? $track?->biddingLot?->lot_no;
+        if ($lotLabel === null && $bidding?->relationLoaded('lots') && $bidding->lots->isNotEmpty()) {
+            $lotLabel = 'Lots '.$bidding->lots->pluck('lot_no')->join(', ');
+        }
+        $timestamp = $track?->updated_at?->timestamp
+            ?? $bidding?->updated_at?->timestamp
+            ?? (int) ($project?->project_id ?? 0);
+        $detailUrl = $track !== null
+            ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track)
+            : ($bidding !== null
+                ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'bidding.show' : 'project.bidding.show', $bidding)
+                : route('projects.show', $project));
+
+        return [
+            'track' => $track,
+            'project' => $project,
+            'bidding' => $bidding,
+            'display' => $lifecycle->displayState($project, $bidding),
+            'lot_label' => $lotLabel,
+            'detail_url' => $detailUrl,
+            'sort_timestamp' => $timestamp,
+        ];
     }
 
     public function store(Request $request, ProjectLifecycleService $lifecycle): RedirectResponse

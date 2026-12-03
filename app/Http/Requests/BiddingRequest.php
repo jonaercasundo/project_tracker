@@ -116,7 +116,7 @@ abstract class BiddingRequest extends FormRequest
             'hierarchy_complete' => ['required_if:hierarchy_present,1', 'boolean'],
             'project_code' => [$required, 'required', 'string', Rule::in(['SME', 'SFP', 'MT', 'Textbook', 'DCP', 'Others'])],
             'project_code_other' => ['exclude_unless:project_code,Others', 'required', 'string', 'max:255'],
-            'project_name' => [$awardFieldsRequired, $required, 'required', 'string', 'max:255'],
+            'project_name' => [$awardFieldsRequired, $required, 'required', 'string', 'max:1000'],
             'project_id' => [$awardFieldsRequired, $required, 'required', 'string', 'max:255', $unique],
             'reference_no' => [$awardFieldsRequired, 'nullable', 'string', 'max:50'],
             'procuring_entity' => [$awardFieldsRequired, 'nullable', 'string', 'max:255'],

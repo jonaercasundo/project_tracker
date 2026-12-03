@@ -30,8 +30,8 @@
                     <x-input-error :messages="$errors->get('ref_no')" class="text-xs" />
                 </div>
                 <div class="flex flex-col gap-1.5">
-                    <label for="project-number" class="text-xs font-semibold text-slate-600">Project No.</label>
-                    <input id="project-number" name="contract_number" value="{{ old('contract_number', $project->project_code) }}" maxlength="255" class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    <label for="project-number" class="text-xs font-semibold text-slate-600">Project No. <span class="text-rose-500">*</span></label>
+                    <input id="project-number" name="contract_number" value="{{ old('contract_number', $project->project_code) }}" required maxlength="255" class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
                     <x-input-error :messages="$errors->get('contract_number')" class="text-xs" />
                 </div>
                 <div class="flex flex-col gap-1.5 sm:col-span-2">

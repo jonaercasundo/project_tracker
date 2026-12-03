@@ -8,6 +8,7 @@
     };
     $projectCodes = ['SME', 'SFP', 'MT', 'Textbook', 'DCP'];
     $projectCode = $fieldValue('project_code', $project->project_code ?? '');
+    $currentStatus = $fieldValue('status', $project->status ?? 'Draft');
     $isOtherProjectCode = $projectCode !== '' && !in_array($projectCode, $projectCodes, true);
     $otherProjectCode = $fieldValue('project_code_other', $isOtherProjectCode && !session()->hasOldInput('project_code') ? $projectCode : '');
     $formLots = session()->hasOldInput('hierarchy_present') ? old('lots', []) : ($biddingLots ?? [['lot_no' => '1', 'country_code' => 'PH', 'addresses' => []]]);
@@ -54,18 +55,49 @@
                 @include('operation.bidding.partials._field', ['field' => ['key' => 'project_id', 'label' => 'Project Number / Project ID', 'required' => true]])
             <div class="flex flex-col gap-1.5">
                 <label for="bidding-status" class="text-xs font-semibold text-slate-600">Status</label>
-                <select id="bidding-status" name="status" required class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
-                    @foreach(['Draft', 'For Review', 'Published', 'Awarded', 'Cancelled', 'Completed'] as $status)<option value="{{ $status }}" @selected($fieldValue('status', $project->status ?? 'Draft') === $status)>{{ $status }}</option>@endforeach
+                <select id="bidding-status" name="status" data-bidding-status required class="w-full rounded-lg border-slate-200 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @foreach(['Draft', 'For Review', 'Published', 'Awarded', 'Cancelled', 'Completed'] as $status)<option value="{{ $status }}" @selected($currentStatus === $status)>{{ $status }}</option>@endforeach
                 </select>
                 <x-input-error :messages="$errors->get('status')" class="text-xs" />
+                <div class="space-y-1 text-xs text-slate-500" aria-live="polite">
+                    @foreach([
+                        'Draft' => 'Enter the project details and lots. Add the bid schedule when dates are known.',
+                        'For Review' => 'Confirm the bid schedule and enter the verifier in Document control.',
+                        'Published' => 'Record the published pre-bid and bid-opening dates in Bid schedule.',
+                        'Awarded' => 'Complete Award and implementation below before saving.',
+                        'Cancelled' => 'Add the cancellation context in Notes / special conditions.',
+                        'Completed' => 'Add any close-out context in Notes / special conditions.',
+                    ] as $status => $guidance)
+                        <p data-status-guidance="{{ $status }}" @if($currentStatus !== $status) hidden @endif>{{ $guidance }}</p>
+                    @endforeach
+                </div>
             </div>
-            @include('operation.bidding.partials._field', ['field' => ['key' => 'project_name', 'label' => 'Project name', 'type' => 'textarea', 'required' => true, 'wide' => true]])
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'project_name', 'label' => 'Project name', 'type' => 'textarea', 'max' => 1000, 'required' => true, 'wide' => true]])
+        </div>
+    </section>
+    <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-5 py-4"><h2 class="text-sm font-semibold text-slate-900">Procurement details</h2><p class="mt-1 text-xs text-slate-500">Reference, agency, and approved budget used throughout the bidding process.</p></div>
+        <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
             @include('operation.bidding.partials._field', ['field' => ['key' => 'reference_no', 'label' => 'PhilGEPS Reference Number', 'max' => 50]])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'procuring_entity', 'label' => 'Agency']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'approved_budget_contract_abc', 'label' => 'ABC (PHP)', 'type' => 'number']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'delivery_period', 'label' => 'Delivery period (calendar days)', 'type' => 'number', 'step' => '1', 'max' => 36500]])
+        </div>
+    </section>
+    <section data-status-section="Draft,For Review,Published" @if(!in_array($currentStatus, ['Draft', 'For Review', 'Published'], true)) hidden @endif class="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="border-b border-slate-100 px-5 py-4"><h2 class="text-sm font-semibold text-slate-900">Bid schedule</h2><p class="mt-1 text-xs text-slate-500">Add the dates used to prepare and publish the bid.</p></div>
+        <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
             @include('operation.bidding.partials._field', ['field' => ['key' => 'date_of_pre_bid_conference', 'label' => 'Pre-bid conference', 'type' => 'date']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'date_of_bid_opening', 'label' => 'Bid opening', 'type' => 'date']])
+        </div>
+    </section>
+    <section data-status-section="Awarded" @if($currentStatus !== 'Awarded') hidden @endif class="rounded-xl border border-blue-200 bg-blue-50/40 shadow-sm">
+        <div class="border-b border-blue-100 px-5 py-4"><h2 class="text-sm font-semibold text-slate-900">Award and implementation</h2><p class="mt-1 text-xs text-slate-600">Enter the award and project dates required to save this stage.</p></div>
+        <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'contract_amount', 'label' => 'Awarded contract amount (PHP)', 'type' => 'number', 'required_for_status' => 'Awarded']])
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'notice_of_award_date', 'label' => 'Award date', 'type' => 'date', 'required_for_status' => 'Awarded']])
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'start_date', 'label' => 'Project start date', 'type' => 'date', 'required_for_status' => 'Awarded']])
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'end_date', 'label' => 'Project end date', 'type' => 'date', 'required_for_status' => 'Awarded']])
         </div>
     </section>
     <section class="space-y-4">
@@ -82,9 +114,13 @@
     <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-100 px-5 py-4"><h2 class="text-sm font-semibold text-slate-900">Document control</h2></div>
         <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_by', 'label' => 'Prepared by', 'default' => auth()->user()?->name ?? '']])
-            @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_date', 'label' => 'Prepared date', 'type' => 'date']])
-            @include('operation.bidding.partials._field', ['field' => ['key' => 'verified_by', 'label' => 'Verified by']])
+            <div data-status-section="Draft,For Review" @if(!in_array($currentStatus, ['Draft', 'For Review'], true)) hidden @endif class="contents">
+                @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_by', 'label' => 'Prepared by', 'default' => auth()->user()?->name ?? '']])
+                @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_date', 'label' => 'Prepared date', 'type' => 'date']])
+            </div>
+            <div data-status-section="For Review,Published" @if(!in_array($currentStatus, ['For Review', 'Published'], true)) hidden @endif class="contents">
+                @include('operation.bidding.partials._field', ['field' => ['key' => 'verified_by', 'label' => 'Verified by']])
+            </div>
             @include('operation.bidding.partials._field', ['field' => ['key' => 'notes_special_condition', 'label' => 'Notes / special conditions', 'type' => 'textarea', 'max' => 10000, 'wide' => true, 'rows' => 3]])
         </div>
     </section>

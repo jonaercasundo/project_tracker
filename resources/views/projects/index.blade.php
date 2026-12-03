@@ -360,9 +360,9 @@
                                 class="w-full text-sm rounded-xl border-slate-200 py-2 focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                         </div>
                         <div>
-                            <label for="billing-project-number" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No.</label>
+                            <label for="billing-project-number" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No. <span class="text-rose-500">*</span></label>
                             <div class="relative" @click.outside="projectNumberOpen = false">
-                                <input type="text" id="billing-project-number" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput"
+                                <input type="text" id="billing-project-number" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput" required
                                     role="combobox" aria-autocomplete="list" aria-controls="billing-project-number-options"
                                     :aria-expanded="projectNumberOpen.toString()" autocomplete="off"
                                     @focus="openProjectNumberOptions()" @input="openProjectNumberOptions(200)"
@@ -403,7 +403,7 @@
                                     </template>
                                 </div>
                             </div>
-                            <p class="mt-1 text-[10px] text-slate-400">Select a billing document to fill its project details, or type a number manually.</p>
+                            <p class="mt-1 text-[10px] text-slate-400">Required. Select a billing document to fill its project details, or type a number manually.</p>
                         </div>
                     </div>
 

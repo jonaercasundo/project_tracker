@@ -8,7 +8,7 @@ Schema::create('projects', function (Blueprint $table): void {
     $table->increments('project_id');
     $table->string('project_code')->nullable();
     $table->string('ref_no')->nullable();
-    $table->string('project_name')->nullable();
+    $table->text('project_name')->nullable();
     $table->string('agency')->nullable();
     $table->decimal('contract_amount')->nullable();
     $table->date('start_date')->nullable();

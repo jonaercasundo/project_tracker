@@ -67,6 +67,20 @@ it('stores the same canonical hierarchy for operation and finance with authorita
     $this->assertDatabaseHas('keystages', ['id' => $stage->id, 'project_id' => $project->id, 'lot_id' => $lot->id, 'delivery_address_id' => $address->id, 'name' => 'Fixture key stage']);
 })->with(['operation' => ['project.bidding', 'user'], 'finance' => ['bidding', 'finance']]);
 
+it('renders award and bid schedule fields in their stage-specific sections', function () {
+    $this->signInBiddingUser();
+
+    $this->get(route('project.bidding.create'))
+        ->assertSee('Award and implementation')
+        ->assertSee('data-status-section="Awarded"', false)
+        ->assertSee('name="contract_amount"', false)
+        ->assertSee('name="notice_of_award_date"', false)
+        ->assertSee('name="start_date"', false)
+        ->assertSee('name="end_date"', false)
+        ->assertSee('data-required-in-status="Awarded"', false)
+        ->assertSee('Bid schedule');
+});
+
 it('stores multiple lots addresses stages and items without collapsing their identities', function () {
     $this->signInBiddingUser();
     $payload = $this->validBiddingPayload();
@@ -270,6 +284,19 @@ it('rejects invalid status dates and financial values before saving any bidding 
     'invalid catalog ID' => ['lots.0.addresses.0.keystages.0.items.0.catalog_item_id', 99999],
     'missing new catalog selection' => ['lots.0.addresses.0.keystages.0.items.0.catalog_item_id', null],
 ]);
+
+it('saves long project names on bidding and linked project list records', function () {
+    $this->signInBiddingUser();
+    $projectName = str_repeat('Science and Mathematics equipment for public schools; ', 8).'Long title';
+    $payload = array_replace(completeAwardPayload($this), ['project_name' => $projectName]);
+
+    $this->post(route('project.bidding.store'), $payload)
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect(ProjectInformation::query()->sole()->project_name)->toBe($projectName)
+        ->and(Project::query()->sole()->project_name)->toBe($projectName);
+});
 
 it('returns a friendly validation error for duplicate business project IDs without partial records', function () {
     $this->signInBiddingUser();

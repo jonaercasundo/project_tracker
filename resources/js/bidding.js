@@ -39,6 +39,27 @@ function initializeBidding(form) {
         if (isOther && focus) input.focus();
     }
 
+    function syncStatusSections() {
+        const status = form.querySelector('[data-bidding-status]')?.value;
+        if (!status) return;
+
+        for (const section of form.querySelectorAll('[data-status-section]')) {
+            const visibleStatuses = section.dataset.statusSection.split(',').map(value => value.trim());
+            section.hidden = !visibleStatuses.includes(status);
+            for (const input of section.querySelectorAll('[data-required-in-status]')) {
+                input.required = input.dataset.requiredInStatus === status;
+            }
+        }
+
+        for (const marker of form.querySelectorAll('[data-required-marker]')) {
+            marker.hidden = marker.dataset.requiredMarker !== status;
+        }
+
+        for (const guidance of form.querySelectorAll('[data-status-guidance]')) {
+            guidance.hidden = guidance.dataset.statusGuidance !== status;
+        }
+    }
+
     async function getJson(url, signal) {
         const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin', signal });
         if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Your session has expired. Sign in and reload this page.');
@@ -359,6 +380,7 @@ function initializeBidding(form) {
     form.addEventListener('change', event => {
         const target = event.target;
         if (target.matches('[data-project-code]')) syncProjectCode(true);
+        if (target.matches('[data-bidding-status]')) syncStatusSections();
         if (target.matches('[data-location]')) changeLocation(target);
         if (target.matches('[data-catalog-item]')) {
             const option = target.selectedOptions[0];
@@ -386,12 +408,14 @@ function initializeBidding(form) {
     });
     window.addEventListener('pageshow', () => {
         syncProjectCode();
+        syncStatusSections();
         const save = form.querySelector('[data-bidding-save]');
         if (save) save.disabled = false;
         const status = form.querySelector('[data-bidding-save-status]');
         if (status) status.textContent = '';
     });
     syncProjectCode();
+    syncStatusSections();
     form.querySelectorAll('[data-location]').forEach(syncLocationValue);
     form.querySelectorAll('[data-collection]').forEach(initializeCounter);
     recalculate();

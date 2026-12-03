@@ -1571,6 +1571,7 @@ function projectAgencyPayload(): array
 {
     return [
         'ref_no' => 'AGENCY-001',
+        'contract_number' => 'PROJECT-001',
         'project_name' => 'Community equipment',
         'agency' => '__other__',
         'contract_amount' => 1000,
@@ -1582,6 +1583,18 @@ function projectAgencyPayload(): array
 }
 
 describe('project agencies', function () {
+    it('requires a project number before creating a project', function () {
+        projectDetailsUser();
+
+        $response = $this->from(route('projects.index'))->post(route('projects.store'), [
+            ...projectAgencyPayload(),
+            'contract_number' => '',
+        ]);
+
+        $response->assertRedirect(route('projects.index'))->assertSessionHasErrors('contract_number');
+        $this->assertDatabaseCount('projects', 0);
+    });
+
     it('saves the trimmed custom agency name when Others is selected', function () {
         projectDetailsUser();
         $payload = [...projectAgencyPayload(), 'other_agency' => '  City Housing Office  '];

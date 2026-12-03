@@ -9,6 +9,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -117,6 +118,24 @@ class BiddingSchoolService
         return DB::table('bidding_school_assignments as a')->join('bidding_packages as p', 'p.id', '=', 'a.package_id')
             ->join('keystages as k', 'k.id', '=', 'p.keystage_id')->where('k.project_id', $project->id)
             ->orderBy('a.id')->get(['a.school_id', 'p.key as package_key'])->map(fn ($row) => (array) $row)->all();
+    }
+
+    /** @return array<int, list<string>> */
+    public function idsByLot(?ProjectInformation $project): array
+    {
+        if ($project === null || ! Schema::hasTable('bidding_school_assignments')) {
+            return [];
+        }
+
+        return DB::table('bidding_school_assignments as assignments')
+            ->join('bidding_packages as packages', 'packages.id', '=', 'assignments.package_id')
+            ->join('keystages as stages', 'stages.id', '=', 'packages.keystage_id')
+            ->where('stages.project_id', $project->getKey())
+            ->orderBy('assignments.id')
+            ->get(['stages.lot_id', 'assignments.school_id'])
+            ->groupBy('lot_id')
+            ->map(fn ($rows): array => $rows->pluck('school_id')->map(fn ($schoolId): string => (string) $schoolId)->unique()->values()->all())
+            ->all();
     }
 
     public function fingerprint(?ProjectInformation $project): string

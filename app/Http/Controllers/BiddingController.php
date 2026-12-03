@@ -111,6 +111,12 @@ class BiddingController extends Controller
         Gate::authorize($page === 'edit' ? 'update' : 'view', $bidding);
         $this->sanitizeOldInput();
         $biddingLots = $this->biddingService->formLots($bidding);
+        $schoolIdsByLot = collect($biddingLots)->mapWithKeys(fn (array $lot): array => [
+            (int) $lot['id'] => array_values(array_filter(preg_split('/\s+/u', trim((string) ($lot['school_ids'] ?? ''))) ?: [])),
+        ]);
+        foreach ($bidding->lots as $lot) {
+            $lot->setAttribute('display_school_ids', $schoolIdsByLot->get((int) $lot->getKey(), []));
+        }
 
         return view($area.'.bidding.'.$page, [
             'project' => $bidding,

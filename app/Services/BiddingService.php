@@ -351,15 +351,17 @@ class BiddingService
     public function formLots(ProjectInformation $bidding): array
     {
         $bidding->load('lots.addresses.keystages.items', 'lots.legacyItems', 'lots.items');
+        $assignedSchoolIdsByLot = $this->schools->idsByLot($bidding);
 
-        return $bidding->lots->map(function (ProjectLot $lot): array {
+        return $bidding->lots->map(function (ProjectLot $lot) use ($assignedSchoolIdsByLot): array {
             $lotTotal = BigDecimal::of('0');
             foreach ($lot->items as $item) {
                 $lotTotal = $lotTotal->plus($item->total_amount ?? '0');
             }
             $lot->setAttribute('calculated_item_total', self::amount($lotTotal));
             $row = Arr::only($lot->toArray(), ['id', 'lot_no', 'is_awarded', 'region_code', 'province_code', 'city_code', 'barangay_code']);
-            $row['school_ids'] = implode("\n", $lot->school_ids ?? []);
+            $schoolIds = array_values(array_unique(array_map('strval', array_merge($lot->school_ids ?? [], $assignedSchoolIdsByLot[$lot->getKey()] ?? []))));
+            $row['school_ids'] = implode("\n", $schoolIds);
             $row['country_code'] = 'PH';
             $row['legacy_country'] = $lot->country !== 'Philippines' ? $lot->country : null;
             $row['legacy_delivery_address'] = $lot->delivery_address;

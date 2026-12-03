@@ -108,8 +108,16 @@ it('stores and edits shared packages and calculates the selected quantity basis'
     $this->assertDatabaseCount('bidding_packages', 1);
     $this->assertDatabaseCount('project_items', 1);
     $this->assertDatabaseCount('bidding_school_assignments', 2);
-    $this->get(route('project.bidding.show', $project))->assertDontSee('School assignments &amp; reusable packages');
-    $this->get(route('project.bidding.edit', $project))->assertSee('Manual bulk School IDs')->assertDontSee('Configure package');
+    $schoolIds = $schools->pluck('school_id')->all();
+    $this->get(route('project.bidding.show', $project))
+        ->assertDontSee('School assignments &amp; reusable packages')
+        ->assertSee($schoolIds[0])
+        ->assertSee($schoolIds[1]);
+    $this->get(route('project.bidding.edit', $project))
+        ->assertSee('Manual bulk School IDs')
+        ->assertDontSee('Configure package')
+        ->assertSee($schoolIds[0])
+        ->assertSee($schoolIds[1]);
     $saved = app(BiddingSchoolService::class)->plan($project);
     $draft = schoolWorkspace(['action' => 'begin', 'project_id' => $project->id]);
     $this->put(route('project.bidding.update', $project), ['school_plan' => json_encode($saved), 'school_token' => $draft['token']])->assertRedirect()->assertSessionHasNoErrors();

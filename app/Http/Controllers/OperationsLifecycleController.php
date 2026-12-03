@@ -501,7 +501,7 @@ class OperationsLifecycleController extends Controller
         $company = $this->requireMmcCompany($request->user());
         abort_unless((int) $track->company_id === (int) $company->company_id, 404);
 
-        $track->load(['project', 'bidding.documents', 'legacyLot', 'biddingLot', 'owner', 'creator', 'tasks.owner', 'events.actor']);
+        $track->load(['project', 'bidding.documents.folder', 'legacyLot', 'biddingLot', 'owner', 'events.actor']);
         if (! $track->project && $track->bidding) {
             $candidates = $matcher->candidates($track->bidding, $company);
             $candidate = $candidates->count() === 1 ? $candidates->first()['project'] : null;
@@ -537,8 +537,6 @@ class OperationsLifecycleController extends Controller
             abort(404);
         }
         $documents = $track->bidding?->documents ?? collect();
-        $team = User::query()->whereHas('companies', fn ($users) => $users->where('companies.company_id', $company->company_id))
-            ->orderBy('name')->get(['user_id', 'name']);
         $deliveryQuery = Schema::hasTable('deliveries') ? Delivery::query()->where('project_id', $track->project?->project_id ?? -1) : null;
         if ($deliveryQuery && $track->legacy_lot_id) {
             $deliveryQuery->where('lot_id', $track->legacy_lot_id);
@@ -551,6 +549,29 @@ class OperationsLifecycleController extends Controller
             : collect();
         $pplLink = $this->verifiedPplLink($track);
         $displayState = $lifecycle->displayState($track->project, $track->bidding);
+        $lifecycleStages = array_keys(config('project_lifecycle.stages'));
+        $awardStageIndex = array_search('Awarded', $lifecycleStages, true);
+        $currentStageIndex = array_search($displayState['effective_stage'], $lifecycleStages, true);
+        $documentChecklist = collect();
+        if ($track->bidding && $awardStageIndex !== false && $currentStageIndex !== false && $currentStageIndex >= $awardStageIndex) {
+            $documentChecklist = collect([
+                ['label' => 'Notice of Award (NOA)', 'pattern' => '/\\bnoa\\b|notice[\\s_-]*of[\\s_-]*award/i'],
+                ['label' => 'Notice to Proceed (NTP)', 'pattern' => '/\\bntp\\b|notice[\\s_-]*to[\\s_-]*proceed/i'],
+            ])->map(function (array $requirement) use ($documents): array {
+                $document = $documents->first(function (BiddingDocument $document) use ($requirement): bool {
+                    $searchableDocumentText = implode(' ', array_filter([
+                        $document->display_name,
+                        $document->original_name,
+                        $document->description,
+                        $document->folder?->name,
+                    ]));
+
+                    return preg_match($requirement['pattern'], $searchableDocumentText) === 1;
+                });
+
+                return $requirement + ['document' => $document];
+            });
+        }
         $currentStatus = $displayState['project_status'];
         $currentValue = $track->project?->contract_amount ?? $track->bidding?->contract_amount;
         $currentAbc = $track->project?->ABC ?? $track->bidding?->approved_budget_contract_abc;
@@ -558,11 +579,8 @@ class OperationsLifecycleController extends Controller
         return view('operation.lifecycle.show', [
             'track' => $track,
             'documents' => $documents,
-            'team' => $team,
+            'documentChecklist' => $documentChecklist,
             'stages' => array_keys(config('project_lifecycle.stages')),
-            'nextStages' => config('project_lifecycle.stages.'.$track->current_stage.'.next', []),
-            'outcomes' => config('project_lifecycle.outcomes'),
-            'riskSignals' => $lifecycle->riskSignals($track),
             'deliveryCount' => $deliveryCount,
             'deliveredCount' => $deliveredCount,
             'billingCounts' => $billingCounts,

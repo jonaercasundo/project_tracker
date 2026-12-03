@@ -88,8 +88,27 @@
                 </section>
 
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 class="text-sm font-bold text-slate-900">Existing bidding documents</h2>
-                    @if($documents->isNotEmpty())<ul class="mt-3 space-y-2">@foreach($documents as $document)<li class="text-xs"><a class="font-medium text-blue-700 hover:underline" href="{{ route('project.bidding.documents.download', [$track->bidding, $document]) }}">{{ $document->display_name }}</a><span class="ml-1 text-slate-500">v{{ $document->version }}</span></li>@endforeach</ul>@else<p class="mt-2 text-xs text-slate-500">No existing Bidding documents are linked to this record.</p>@endif
+                    <h2 class="text-sm font-bold text-slate-900">Required documents</h2>
+                    <p class="mt-1 text-xs text-slate-500">Automatically checked against the Bidding document archive.</p>
+                    @if (! $track->bidding)
+                        <p class="mt-3 text-xs text-amber-800">Link a Bidding record to check its required documents.</p>
+                    @elseif ($documentChecklist->isEmpty())
+                        <p class="mt-3 text-xs text-slate-600">No award documents are required at the current lifecycle stage.</p>
+                    @else
+                        <ul class="mt-3 space-y-3">
+                            @foreach ($documentChecklist as $requirement)
+                                <li class="flex items-start justify-between gap-3 text-xs">
+                                    <div>
+                                        <p class="font-medium text-slate-800">{{ $requirement['label'] }}</p>
+                                        @if ($requirement['document'])
+                                            <a class="mt-1 inline-block text-blue-700 hover:underline" href="{{ route('project.bidding.documents.download', [$track->bidding, $requirement['document']]) }}">{{ $requirement['document']->display_name }}</a>
+                                        @endif
+                                    </div>
+                                    <span class="shrink-0 rounded-full px-2 py-1 font-semibold {{ $requirement['document'] ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800' }}">{{ $requirement['document'] ? 'Uploaded' : 'Missing' }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
+                    @endif
                 </section>
             </aside>
         </section>

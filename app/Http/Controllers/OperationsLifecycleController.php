@@ -504,8 +504,20 @@ class OperationsLifecycleController extends Controller
         $track->load(['project', 'bidding.documents', 'legacyLot', 'biddingLot', 'owner', 'creator', 'tasks.owner', 'events.actor']);
         if (! $track->project && $track->bidding) {
             $candidates = $matcher->candidates($track->bidding, $company);
-            if ($candidates->count() === 1) {
-                $candidate = $candidates->first()['project'];
+            $candidate = $candidates->count() === 1 ? $candidates->first()['project'] : null;
+            if ($candidate === null && trim((string) $track->bidding->project_name) !== '') {
+                $nameMatches = Project::query()
+                    ->whereRaw('LOWER(TRIM(project_name)) = ?', [mb_strtolower(trim((string) $track->bidding->project_name))]);
+                if (Schema::hasColumn('projects', 'company_id')) {
+                    $nameMatches->where('company_id', $company->company_id);
+                }
+                $nameMatches = $nameMatches->limit(2)->get();
+                if ($nameMatches->count() === 1) {
+                    $candidate = $nameMatches->first();
+                }
+            }
+
+            if ($candidate !== null) {
                 $candidateLink = $candidate->project_information_id;
                 $linkedProjectId = Schema::hasColumn('projects', 'project_information_id')
                     ? Project::query()->where('project_information_id', $track->bidding->getKey())->value('project_id')

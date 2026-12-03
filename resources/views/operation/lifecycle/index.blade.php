@@ -41,9 +41,9 @@
             </div>
 
             <div class="overflow-x-auto">
-                <table class="min-w-[1000px] w-full text-left text-xs">
+                <table class="min-w-[900px] w-full text-left text-xs">
                     <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                        <tr><th class="px-4 py-3">Project / Lot</th><th class="px-4 py-3">Agency</th><th class="px-4 py-3">Effective lifecycle stage</th><th class="px-4 py-3">Project List / Bidding status</th><th class="px-4 py-3">Next action / deadline</th><th class="px-4 py-3">Values</th><th class="px-4 py-3">Open</th></tr>
+                        <tr><th class="px-4 py-3">Project / Lot</th><th class="px-4 py-3">Agency</th><th class="px-4 py-3">Effective lifecycle stage</th><th class="px-4 py-3">Project List / Bidding status</th><th class="px-4 py-3">Values</th><th class="px-4 py-3">Open</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($records as $record)
@@ -56,8 +56,6 @@
                                 $display = $record['display'];
                                 $stageIndex = array_search($display['effective_stage'], $stages, true);
                                 $stagePercent = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
-                                $nextActionDueAt = $track?->next_action_due_at;
-                                $isOverdue = $track?->outcome === null && $nextActionDueAt?->isPast();
                                 $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
                             @endphp
                             <tr class="align-top hover:bg-slate-50/70">
@@ -78,12 +76,11 @@
                                     @if ($display['project_status'])<p class="mt-1 text-slate-700">Project List: {{ $display['project_status'] }}</p>@endif
                                     @if ($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif
                                 </td>
-                                <td class="max-w-48 px-4 py-4"><p class="line-clamp-2 text-slate-800">{{ $track?->next_action ?: 'No action recorded' }}</p><p class="mt-1 font-medium {{ $isOverdue ? 'text-rose-700' : 'text-slate-500' }}">{{ $nextActionDueAt?->format('M j, Y') ?? 'No deadline' }}{{ $isOverdue ? '  |  Overdue' : '' }}</p></td>
                                 <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>
                                 <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $track ? 'Details' : 'View' }}</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>
+                            <tr><td colspan="6" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>
                         @endforelse
                     </tbody>
                 </table>

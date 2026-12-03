@@ -105,6 +105,29 @@
             <span>Finance Dashboard</span>
         </a>
 
+        @if (auth()->user()?->currentCompany()?->code === 'MMC')
+            <div class="space-y-0.5 pt-2">
+                <div class="flex items-center gap-3 px-4 py-2 text-xs font-extrabold text-slate-700">
+                    <svg class="h-4 w-4 shrink-0 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5m0 14h16M8 15l3-4 3 2 5-7" />
+                    </svg>
+                    <span>Project Profitability (PPL)</span>
+                </div>
+
+                <a href="{{ route('finance.ppl.dashboard') }}"
+                   @if (request()->routeIs('finance.ppl.dashboard') && ! request()->query('view')) aria-current="page" @endif
+                   class="group flex items-center gap-3 rounded-xl py-2.5 pl-11 pr-4 text-xs font-bold transition-all duration-150 {{ request()->routeIs('finance.ppl.dashboard') && ! request()->query('view') ? 'bg-emerald-50/80 text-emerald-600' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
+                    <span>Projects &amp; Lots</span>
+                </a>
+
+                <a href="{{ route('finance.ppl-import.index') }}"
+                   @if (request()->routeIs('finance.ppl-import.*')) aria-current="page" @endif
+                   class="group flex items-center gap-3 rounded-xl py-2.5 pl-11 pr-4 text-xs font-bold transition-all duration-150 {{ request()->routeIs('finance.ppl-import.*') ? 'bg-emerald-50/80 text-emerald-600' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
+                    <span>Imports &amp; Reconciliation</span>
+                </a>
+            </div>
+        @endif
+
         <x-ai-assistant-nav-link />
     </nav>
 

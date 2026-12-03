@@ -379,11 +379,14 @@ class OperationsLifecycleController extends Controller
         $timestamp = $track?->updated_at?->timestamp
             ?? $bidding?->updated_at?->timestamp
             ?? (int) ($project?->project_id ?? 0);
-        $detailUrl = $track !== null
-            ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track)
-            : ($bidding !== null
-                ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'bidding.show' : 'project.bidding.show', $bidding)
-                : route(request()->routeIs('finance.operations.lifecycle.*') ? 'finance.projects.show' : 'projects.show', $project));
+        $financeReadOnly = request()->routeIs('finance.operations.lifecycle.*');
+        $detailUrl = $financeReadOnly && $bidding !== null
+            ? route('bidding.show', $bidding)
+            : ($track !== null
+                ? route($financeReadOnly ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track)
+                : ($bidding !== null
+                    ? route($financeReadOnly ? 'bidding.show' : 'project.bidding.show', $bidding)
+                    : route($financeReadOnly ? 'finance.projects.show' : 'projects.show', $project)));
 
         return [
             'track' => $track,

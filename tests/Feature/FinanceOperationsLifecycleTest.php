@@ -54,6 +54,7 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
         ->assertSee('Project & Bidding List')
         ->assertSee(route('finance.operations.lifecycle.index'))
         ->assertSee('Lifecycle Finance View')
+        ->assertSee('href="'.route('bidding.show', $track->bidding).'" class="font-semibold text-blue-700 hover:underline">View</a>', false)
         ->assertSee('Finance view is read only')
         ->assertDontSee('Start tracking existing records');
 

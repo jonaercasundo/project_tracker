@@ -32,16 +32,12 @@
                 </label>
                 <div class="flex justify-end gap-2"><button type="button" data-school-action="bulk-cancel" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" data-school-action="bulk-save" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white">Add School IDs</button></div>
             </div>
-            <div data-school-edit-panel hidden class="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
-                <label class="min-w-56 flex-1 text-xs font-semibold text-slate-700">School ID<input type="text" data-school-edit-id maxlength="255" class="mt-1 w-full rounded-lg border-slate-200 text-sm font-normal"></label>
-                <button type="button" data-school-action="edit-cancel" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button><button type="button" data-school-action="edit-save" aria-label="Search School Master and update this ID" class="rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white">Search</button>
-            </div>
             <div class="overflow-x-auto rounded-lg border border-slate-200">
                 <table class="w-full min-w-[520px] divide-y divide-slate-100 text-left text-sm">
                     <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-4 py-3">School ID</th><th scope="col" class="px-4 py-3">School name</th><th scope="col" class="px-4 py-3 text-right">Action</th></tr></thead>
                     <tbody data-school-table-body class="divide-y divide-slate-100 bg-white">
                         @foreach($schoolRows as $schoolRow)
-                            <tr data-school-row data-school-id="{{ $schoolRow['school_id'] ?? '' }}" data-school-name="{{ $schoolRow['school_name'] ?? '' }}"><td data-school-id-cell class="px-4 py-3 font-medium text-slate-800">{{ $schoolRow['school_id'] ?? '' }}</td><td data-school-name-cell class="px-4 py-3 text-slate-600">{{ $schoolRow['school_name'] ?: 'Name not found in School Master' }}</td><td class="px-4 py-3 text-right"><button type="button" data-school-action="edit-row" class="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50">Edit</button><button type="button" data-school-action="remove-row" class="rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50">Remove</button></td></tr>
+                            <tr data-school-row data-school-id="{{ $schoolRow['school_id'] ?? '' }}" data-school-name="{{ $schoolRow['school_name'] ?? '' }}"><td data-school-id-cell class="px-4 py-3 font-medium text-slate-800">{{ $schoolRow['school_id'] ?? '' }}</td><td data-school-name-cell class="px-4 py-3 text-slate-600">{{ $schoolRow['school_name'] ?: 'Name not found in School Master' }}</td><td class="px-4 py-3 text-right">@if(!empty($schoolRow['school_name']))<a href="{{ route('schools.edit', ['school' => $schoolRow['school_id']]) }}" class="rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50">Edit</a>@endif<button type="button" data-school-action="remove-row" data-school-id="{{ $schoolRow['school_id'] ?? '' }}" class="rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50">Remove</button></td></tr>
                         @endforeach
                     </tbody>
                 </table>

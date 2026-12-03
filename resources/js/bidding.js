@@ -379,9 +379,9 @@ function initializeBidding(form) {
         const linkedRows = JSON.parse(lot.querySelector('[data-school-table]').dataset.linkedSchools || '[]').map(row => ({
             schoolId: row.school_id,
             schoolName: row.school_name,
-            source: row.source,
+            linked: Boolean(row.source),
         }));
-        schoolTableStates.set(lot, { rows, linkedRows, page: 1, editing: null });
+        schoolTableStates.set(lot, { rows, linkedRows, page: 1 });
         renderSchoolTable(lot);
     }
 
@@ -408,19 +408,7 @@ function initializeBidding(form) {
             nameCell.textContent = row.schoolName || 'Name not found in School Master';
             const actionCell = document.createElement('td');
             actionCell.className = 'px-4 py-3 text-right';
-            const edit = document.createElement('button');
-            edit.type = 'button';
-            edit.dataset.schoolAction = 'edit-row';
-            edit.dataset.schoolId = row.schoolId;
-            edit.className = 'rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50';
-            edit.textContent = 'Edit';
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.dataset.schoolAction = 'remove-row';
-            remove.dataset.schoolId = row.schoolId;
-            remove.className = 'rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50';
-            remove.textContent = 'Remove';
-            if (row.source) {
+            if (row.schoolName) {
                 const editSchool = document.createElement('a');
                 editSchool.href = lot.querySelector('[data-school-table]').dataset.schoolEditUrlTemplate
                     .replace('__SCHOOL_ID__', encodeURIComponent(row.schoolId));
@@ -428,8 +416,15 @@ function initializeBidding(form) {
                 editSchool.textContent = 'Edit';
                 editSchool.setAttribute('aria-label', `Edit ${row.schoolName || `School ID ${row.schoolId}`} in School Master`);
                 actionCell.append(editSchool);
-            } else {
-                actionCell.append(edit, remove);
+            }
+            if (!row.linked) {
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.dataset.schoolAction = 'remove-row';
+                remove.dataset.schoolId = row.schoolId;
+                remove.className = 'rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50';
+                remove.textContent = 'Remove';
+                actionCell.append(remove);
             }
             tr.append(idCell, nameCell, actionCell);
             body.append(tr);
@@ -515,45 +510,6 @@ function initializeBidding(form) {
             }
         } else if (action === 'upload-open') {
             lot.querySelector('[data-school-list-file]').click();
-        } else if (action === 'edit-row') {
-            const row = state.rows.find(item => item.schoolId === button.dataset.schoolId);
-            if (!row) return;
-            state.editing = row.schoolId;
-            const panel = lot.querySelector('[data-school-edit-panel]');
-            panel.hidden = false;
-            panel.querySelector('[data-school-edit-id]').value = row.schoolId;
-            panel.querySelector('[data-school-edit-id]').focus();
-        } else if (action === 'edit-cancel') {
-            state.editing = null;
-            lot.querySelector('[data-school-edit-panel]').hidden = true;
-        } else if (action === 'edit-save') {
-            const input = lot.querySelector('[data-school-edit-id]');
-            const schoolId = input.value.trim();
-            if (!schoolId || state.rows.some(row => row.schoolId === schoolId && row.schoolId !== state.editing)) {
-                input.setCustomValidity(schoolId ? 'This School ID is already in the lot.' : 'Enter a School ID.');
-                input.reportValidity();
-                return;
-            }
-            input.setCustomValidity('');
-            const row = state.rows.find(item => item.schoolId === state.editing);
-            if (row) {
-                try {
-                    const names = await fetchSchoolNames(lot, [schoolId]);
-                    if (!names.has(schoolId)) {
-                        lot.querySelector('[data-school-scan-message]').textContent = `School ID ${schoolId} was not found in School Master. Check the ID and search again.`;
-                        return;
-                    }
-                    row.schoolId = schoolId;
-                    row.schoolName = names.get(schoolId) || '';
-                } catch (error) {
-                    lot.querySelector('[data-school-scan-message]').textContent = error.message;
-                    return;
-                }
-            }
-            state.editing = null;
-            lot.querySelector('[data-school-edit-panel]').hidden = true;
-            lot.querySelector('[data-school-scan-message]').textContent = `School ID ${schoolId} found and updated.`;
-            renderSchoolTable(lot);
         } else if (action === 'remove-row') {
             state.rows = state.rows.filter(row => row.schoolId !== button.dataset.schoolId);
             renderSchoolTable(lot);

@@ -166,7 +166,7 @@ it('stores and edits shared packages and calculates the selected quantity basis'
         ->assertSee($schoolIds[1])
         ->assertSee('Sample Primary School')
         ->assertSee('data-school-edit-url-template', false)
-        ->assertSee('Search School Master and update this ID', false);
+        ->assertDontSee('data-school-edit-panel', false);
     $saved = app(BiddingSchoolService::class)->plan($project);
     $draft = schoolWorkspace(['action' => 'begin', 'project_id' => $project->id]);
     $this->put(route('project.bidding.update', $project), ['school_plan' => json_encode($saved), 'school_token' => $draft['token']])->assertRedirect()->assertSessionHasNoErrors();

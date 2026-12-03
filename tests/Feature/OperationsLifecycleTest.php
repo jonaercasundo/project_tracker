@@ -90,6 +90,24 @@ it('renders the lifecycle overview without the removed summary cards or a duplic
         ->and(ProjectLifecycleTrack::query()->count())->toBe(0);
 });
 
+it('shows ongoing delivery as Implementation when bidding is Awarded', function () {
+    $records = lifecycleRecords();
+    $records['project']->update(['status' => 'Ongoing']);
+    $this->signInBiddingUser();
+    startLifecycleTracking($records)->assertRedirect();
+    $track = ProjectLifecycleTrack::query()->sole();
+
+    $this->get(route('operations.lifecycle.index', ['stage' => 'Implementation']))
+        ->assertOk()
+        ->assertSee('SME Lifecycle Package')
+        ->assertSee('Bidding: Awarded')
+        ->assertDontSee('Status discrepancy');
+    $this->get(route('operations.lifecycle.show', $track))
+        ->assertOk()
+        ->assertSee('Implementation')
+        ->assertDontSee('Status discrepancy');
+});
+
 it('shows the current Project List stage when bidding is still Draft', function (string $projectStatus, string $expectedStage) {
     $records = lifecycleRecords();
     $records['project']->update(['status' => $projectStatus]);
@@ -120,7 +138,7 @@ it('shows the current Project List stage when bidding is still Draft', function 
     ['Completed', 'Completed'],
 ]);
 
-it('labels an unlinked bidding stage as provisional without selecting an ambiguous project', function () {
+it('shows a bidding-only record without a placeholder or guessed project link', function () {
     $records = lifecycleRecords();
     $records['project']->update(['project_information_id' => null]);
     Project::query()->create([
@@ -132,12 +150,24 @@ it('labels an unlinked bidding stage as provisional without selecting an ambiguo
 
     $this->get(route('operations.lifecycle.index'))
         ->assertOk()
-        ->assertSee('Unlinked · provisional')
         ->assertSee('Preparation')
-        ->assertSee('Not linked');
+        ->assertSee('Bidding: Draft')
+        ->assertDontSee('Unlinked');
 
     expect(ProjectLifecycleTrack::query()->count())->toBe(0)
         ->and($records['project']->fresh()->project_information_id)->toBeNull();
+});
+
+it('shows both source links when searching by a Project List reference before tracking starts', function () {
+    $records = lifecycleRecords();
+    $this->signInBiddingUser();
+
+    $response = $this->get(route('operations.lifecycle.index', ['search' => $records['project']->ref_no]));
+
+    $response->assertOk()
+        ->assertSee('href="'.route('projects.show', $records['project']).'"', false)
+        ->assertSee('href="'.route('project.bidding.show', $records['bidding']).'"', false);
+    expect($response->viewData('records')->total())->toBe(1);
 });
 
 it('filters by the displayed operational stage and keeps bidding status separate', function () {
@@ -151,8 +181,7 @@ it('filters by the displayed operational stage and keeps bidding status separate
     ]))->assertOk()->assertSee('SME Lifecycle Package')->assertSee('Status discrepancy');
 
     $this->get(route('operations.lifecycle.index', ['stage' => 'Preparation']))
-        ->assertOk()->assertSee('No lifecycle records match these filters.')
-        ->assertSee('No existing Bidding records match these filters.');
+        ->assertOk()->assertDontSee('SME Lifecycle Package');
 });
 
 it('searches exact bidding and Project List references without changing statuses', function () {

@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div>
             <h1 class="text-lg font-bold text-slate-900">Operations Bidding & Project Lifecycle</h1>
-            <p class="mt-1 text-xs text-slate-500">Monitor existing opportunities, project delivery, and billing without changing Project List status.</p>
+            <p class="mt-1 text-xs text-slate-500">Follow each opportunity from bidding through project delivery and billing.</p>
         </div>
     </x-slot>
 
@@ -25,6 +25,11 @@
                         <p class="mt-1 text-xs text-slate-500">{{ $records->total() }} Project List and Bidding records.</p>
                     </div>
                     <span class="rounded-full bg-blue-50 px-3 py-1 text-[11px] font-semibold text-blue-800">Project List status stays authoritative</span>
+                    @unless ($readOnly)
+                        @can('verifyLifecycleEvidence', \App\Models\ProjectInformation::class)
+                            <a href="{{ route('operations.lifecycle.reconcile') }}" class="text-xs font-semibold text-blue-700 hover:underline">Review historical bid and project links</a>
+                        @endcan
+                    @endunless
                 </div>
                 <form method="GET" action="{{ route($readOnly ? 'finance.operations.lifecycle.index' : 'operations.lifecycle.index') }}" class="mt-4 flex flex-col gap-3 sm:flex-row">
                     <input name="search" value="{{ $filters['search'] ?? '' }}" placeholder="Search project, code, or lot" class="w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500 sm:flex-1">
@@ -56,10 +61,23 @@
                                 $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
                             @endphp
                             <tr class="align-top hover:bg-slate-50/70">
-                                <td class="max-w-[280px] px-4 py-4"><a href="{{ $record['detail_url'] }}" class="line-clamp-2 font-semibold text-slate-900 hover:text-blue-700" title="{{ $title }}">{{ $title }}</a><p class="mt-1 text-[10px] text-slate-500">{{ $lotName ? ($track ? 'Lot ' : '').$lotName : 'Project level' }}  |  Project #{{ $project?->project_id ?? 'Unlinked' }}  |  Bidding #{{ $bidding?->getKey() ?? 'Unlinked' }}</p><p class="mt-1 text-[10px] text-slate-500">Project ref {{ $project?->ref_no ?? '-' }}  |  Bidding ref {{ $bidding?->reference_no ?? '-' }}</p></td>
+                                <td class="max-w-[280px] px-4 py-4">
+                                    <a href="{{ $record['detail_url'] }}" class="line-clamp-2 font-semibold text-slate-900 hover:text-blue-700" title="{{ $title }}">{{ $title }}</a>
+                                    <p class="mt-1 text-[10px] text-slate-500">{{ $lotName ? ($track ? 'Lot ' : '').$lotName : 'Project level' }}</p>
+                                    @if ($bidding)
+                                        <p class="mt-1"><a href="{{ route($readOnly ? 'bidding.show' : 'project.bidding.show', $bidding) }}" class="font-semibold text-blue-700 hover:underline">Bidding #{{ $bidding->getKey() }}</a> {{ $bidding->reference_no }}</p>
+                                    @endif
+                                    @if ($project)
+                                        <p class="mt-1"><a href="{{ route('projects.show', $project) }}" class="font-semibold text-blue-700 hover:underline">Project #{{ $project->project_id }}</a> {{ $project->ref_no }}</p>
+                                    @endif
+                                </td>
                                 <td class="px-4 py-4 text-slate-600">{{ $project?->agency ?? $bidding?->procuring_entity ?? '-' }}</td>
                                 <td class="min-w-40 px-4 py-4"><div class="flex items-center gap-2"><span class="rounded-full bg-blue-50 px-2 py-1 font-semibold text-blue-800">{{ $display['effective_stage'] }}</span>@if($track?->outcome)<span class="rounded-full bg-amber-100 px-2 py-1 font-semibold text-amber-900">{{ $track->outcome }}</span>@endif</div>@if($track && $lotName)<p class="mt-1 text-[10px] text-slate-600">Tracked lot stage: {{ $track->current_stage }} (separate)</p>@endif<div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-600" style="width: {{ $stagePercent }}%"></div></div><span class="sr-only">{{ $stagePercent }} percent through the configured lifecycle</span></td>
-                                <td class="px-4 py-4"><span class="rounded-md bg-slate-100 px-2 py-1 text-slate-700">{{ $display['project_status'] ?? 'Unlinked' }}</span>@if($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif<p class="mt-2 text-[10px] text-slate-500">Bidding: {{ $display['bidding_status'] ?? '-' }}</p></td>
+                                <td class="px-4 py-4">
+                                    @if ($display['bidding_status'])<p class="text-slate-700">Bidding: {{ $display['bidding_status'] }}</p>@endif
+                                    @if ($display['project_status'])<p class="mt-1 text-slate-700">Project List: {{ $display['project_status'] }}</p>@endif
+                                    @if ($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif
+                                </td>
                                 <td class="max-w-48 px-4 py-4"><p class="line-clamp-2 text-slate-800">{{ $track?->next_action ?: 'No action recorded' }}</p><p class="mt-1 font-medium {{ $isOverdue ? 'text-rose-700' : 'text-slate-500' }}">{{ $nextActionDueAt?->format('M j, Y') ?? 'No deadline' }}{{ $isOverdue ? '  |  Overdue' : '' }}</p></td>
                                 <td class="px-4 py-4 text-slate-600">{{ $track?->owner?->name ?? 'Unassigned' }}</td>
                                 <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>

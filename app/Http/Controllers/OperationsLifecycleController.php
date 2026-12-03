@@ -188,14 +188,15 @@ class OperationsLifecycleController extends Controller
                 ->orWhere('project_id', 'like', '%'.$search.'%')->orWhere('project_code', 'like', '%'.$search.'%')
                 ->orWhere('reference_no', 'like', '%'.$search.'%')
                 ->orWhere('procuring_entity', 'like', '%'.$search.'%')
+                ->orWhereHas('implementationProject', fn ($projects) => $this->scopeCompanyOwned($projects, 'projects', $company)
+                    ->where(fn ($match) => $match->where('project_name', 'like', '%'.$search.'%')
+                        ->orWhere('project_code', 'like', '%'.$search.'%')->orWhere('ref_no', 'like', '%'.$search.'%')))
                 ->orWhereHas('lots', fn ($lots) => $lots->where('lot_no', 'like', '%'.$search.'%')));
         }
         if (! empty($filters['agency'])) {
             $biddingsQuery->where('procuring_entity', $filters['agency']);
         }
         if (! empty($filters['stage'])) {
-            $projectStatuses = collect(config('project_lifecycle.project_status_mapping'))->filter(fn (array $mapping): bool => $mapping['stage'] === $filters['stage'])->keys();
-            $biddingStatuses = collect(config('project_lifecycle.bidding_status_mapping'))->filter(fn (array $mapping): bool => $mapping['stage'] === $filters['stage'])->keys();
             $biddingsQuery->where(fn ($query) => $query->whereHas('implementationProject', fn ($projects) => $this->scopeCompanyOwned($projects->whereIn('status', $projectStatuses), 'projects', $company))
                 ->orWhere(fn ($unlinked) => $unlinked->whereDoesntHave('implementationProject', fn ($projects) => $this->scopeCompanyOwned($projects, 'projects', $company))->whereIn('status', $biddingStatuses)));
         }
@@ -260,6 +261,9 @@ class OperationsLifecycleController extends Controller
             $bidding->setAttribute('display_state', $lifecycle->displayState($project, $bidding));
         });
         $projectsQuery = $this->scopeCompanyOwned(Project::query(), 'projects', $company);
+        if (! empty($filters['stage'])) {
+            $projectsQuery->whereIn('status', $projectStatuses);
+        }
         if ($search !== '') {
             $projectsQuery->where(fn ($query) => $query->where('project_name', 'like', '%'.$search.'%')
                 ->orWhere('project_code', 'like', '%'.$search.'%')->orWhere('ref_no', 'like', '%'.$search.'%'));

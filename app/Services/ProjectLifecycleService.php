@@ -33,13 +33,16 @@ class ProjectLifecycleService
         $biddingStatus = $bidding?->status;
         $projectStage = $projectStatus === null ? null : config('project_lifecycle.project_status_mapping.'.$projectStatus.'.stage');
         $biddingStage = $biddingStatus === null ? null : config('project_lifecycle.bidding_status_mapping.'.$biddingStatus.'.stage');
+        $hasProgressedSinceAward = $biddingStatus === 'Awarded'
+            && $projectStage !== null
+            && $this->isBeforeStage('Awarded', $projectStage);
 
         return [
             'bidding_status' => $biddingStatus,
             'project_status' => $projectStatus,
             'effective_stage' => $projectStage ?? $projectStatus ?? $biddingStage ?? 'Entry',
             'linked' => $project !== null,
-            'discrepancy' => $projectStatus !== null && $biddingStatus !== null && $projectStage !== $biddingStage,
+            'discrepancy' => $projectStatus !== null && $biddingStatus !== null && $projectStage !== $biddingStage && ! $hasProgressedSinceAward,
         ];
     }
 

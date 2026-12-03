@@ -554,7 +554,7 @@ class ProjectController extends Controller
         }
 
         return view('finance.projects.show', [
-            'project' => $project->load('lots'),
+            'project' => $project,
         ]);
     }
 

@@ -92,7 +92,9 @@ it('opens project-only finance list entries in a read-only project view', functi
 
     $this->get(route('finance.projects.show', $project))
         ->assertOk()
-        ->assertSee('Project details')
+        ->assertSee('Bidding document')
+        ->assertSee('PhilGEPS Reference Number')
+        ->assertSee('Project Number / Project ID')
         ->assertSee($project->project_name)
         ->assertDontSee('Edit project')
         ->assertDontSee('Save changes');

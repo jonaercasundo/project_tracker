@@ -81,6 +81,25 @@ it('creates nested custom folders uses UUID storage and only deletes empty folde
     $this->assertDatabaseCount('bidding_document_folders', 0);
 });
 
+it('allows renaming the Unfiled folder and returns its saved name in the folder list', function () {
+    $this->signInBiddingUser();
+    $project = BiddingProjectFixtureFactory::new()->create();
+
+    $this->putJson(route('project.bidding.folders.unfiled.update', $project), ['name' => 'Incoming files'])
+        ->assertOk()
+        ->assertJsonPath('name', 'Incoming files');
+
+    $this->getJson(route('project.bidding.documents.index', $project))
+        ->assertOk()
+        ->assertJsonPath('unfiled_name', 'Incoming files');
+
+    $this->postJson(route('project.bidding.folders.store', $project), ['name' => 'incoming files'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('name');
+
+    expect($project->fresh()->unfiled_folder_name)->toBe('Incoming files');
+});
+
 it('rejects duplicate sibling names and cyclic parents', function () {
     Storage::fake('bidding');
     $this->signInBiddingUser();

@@ -21,6 +21,11 @@ function initializeBidding(form) {
     const feedback = form.querySelector('[data-bidding-feedback]');
     const message = (text = '') => { if (feedback) feedback.textContent = text; };
     const allLots = () => [...form.querySelectorAll('[data-bidding-lot]')];
+    form.addEventListener('input', event => {
+        if (event.target.matches('[data-lot-number]')) {
+            event.target.value = event.target.value.replace(/\D/g, '');
+        }
+    });
 
     function syncProjectCode(focus = false) {
         const select = form.querySelector('[data-project-code]');
@@ -77,8 +82,8 @@ function initializeBidding(form) {
         if (type === 'lot') {
             const used = new Set(allLots().filter(lot => lot !== entry).map(lot => lot.querySelector('[data-lot-number]')?.value));
             let number = index + 1;
-            while (used.has(`Lot ${number}`)) number++;
-            entry.querySelector('[data-lot-number]').value = `Lot ${number}`;
+            while (used.has(String(number))) number++;
+            entry.querySelector('[data-lot-number]').value = String(number);
             restoreLocations(entry);
         }
         entry.querySelector('input:not([type="hidden"]), textarea, select')?.focus();

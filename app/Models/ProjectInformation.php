@@ -40,6 +40,7 @@ class ProjectInformation extends Model
         'status',
         'pre_bid_conf',
         'calculated_total',
+        'unfiled_folder_name',
     ];
 
     public function items(): HasManyThrough

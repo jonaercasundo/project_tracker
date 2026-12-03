@@ -62,6 +62,7 @@ class BiddingTestCase extends TestCase
             'database/migrations/2026_10_04_053818_align_bidding_hierarchy.php',
             'database/migrations/2026_12_02_093535_add_school_ids_to_lots_table.php',
             'database/migrations/2026_10_04_101906_create_bidding_document_management_tables.php',
+            'database/migrations/2026_12_02_095045_add_unfiled_folder_name_to_project_information_table.php',
             'tests/Fixtures/bidding_school_schema.php',
             'database/migrations/2026_10_07_094920_create_bidding_school_assignments.php',
             'tests/Fixtures/migrations/2026_10_16_000001_create_legacy_projects_table.php',

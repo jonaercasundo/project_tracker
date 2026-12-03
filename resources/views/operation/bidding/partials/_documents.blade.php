@@ -5,6 +5,7 @@
     data-zip-url="{{ route($biddingRoutePrefix.'.documents.zip', $project) }}"
     data-folder-store-url="{{ route($biddingRoutePrefix.'.folders.store', $project) }}"
     data-folder-update-url="{{ route($biddingRoutePrefix.'.folders.update', [$project, '__FOLDER__']) }}"
+    data-unfiled-folder-update-url="{{ route($biddingRoutePrefix.'.folders.unfiled.update', $project) }}"
     data-folder-delete-url="{{ route($biddingRoutePrefix.'.folders.destroy', [$project, '__FOLDER__']) }}"
     class="[&_[hidden]]:!hidden mt-6 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
     <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">

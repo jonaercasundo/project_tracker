@@ -84,6 +84,26 @@ class BiddingDocumentService
         return $folderId === null ? null : $bidding->folders()->whereKey($folderId)->firstOrFail();
     }
 
+    public function renameUnfiledFolder(ProjectInformation $bidding, string $name): ProjectInformation
+    {
+        return DB::transaction(function () use ($bidding, $name): ProjectInformation {
+            $this->lockBidding($bidding);
+            $bidding->refresh();
+            $duplicate = $bidding->folders()
+                ->whereNull('parent_id')
+                ->whereRaw('LOWER(name) = ?', [mb_strtolower($name)])
+                ->exists();
+
+            if ($duplicate) {
+                throw ValidationException::withMessages(['name' => 'A folder with this name already exists here.']);
+            }
+
+            $bidding->update(['unfiled_folder_name' => $name]);
+
+            return $bidding;
+        });
+    }
+
     /** @param array<string, mixed> $data
      * @return Collection<int, BiddingDocument>
      */
@@ -374,6 +394,10 @@ class BiddingDocumentService
 
     private function checkFolderName(ProjectInformation $bidding, string $name, ?int $parentId, ?int $exceptId = null): void
     {
+        if ($parentId === null && mb_strtolower($name) === mb_strtolower($bidding->unfiled_folder_name ?: 'Unfiled')) {
+            throw ValidationException::withMessages(['name' => 'A folder with this name already exists here.']);
+        }
+
         $query = $bidding->folders()->where('parent_id', $parentId)->whereRaw('LOWER(name) = ?', [mb_strtolower($name)]);
         if ($exceptId !== null) {
             $query->where('id', '!=', $exceptId);

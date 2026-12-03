@@ -3,7 +3,7 @@ function initializeBiddingDocuments(panel) {
     panel.dataset.documentsInitialized = 'true';
     const find = selector => panel.querySelector(selector);
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content || document.querySelector('input[name="_token"]')?.value || '';
-    const state = { folders: [], documents: [], permissions: {}, limits: {}, folder: '', search: '', page: 1, meta: {}, selected: new Set(), queue: [], uploading: false };
+    const state = { folders: [], documents: [], permissions: {}, limits: {}, unfiledName: 'Unfiled', folder: '', search: '', page: 1, meta: {}, selected: new Set(), queue: [], uploading: false };
     const dialog = find('[data-document-dialog]');
     const modalForm = find('[data-document-modal-form]');
     let loadController;
@@ -38,7 +38,7 @@ function initializeBiddingDocuments(panel) {
         return data;
     }
     function folderUrl(type, id) { return panel.dataset[type].replace('__FOLDER__', String(id)); }
-    function folderName(id) { return state.folders.find(folder => String(folder.id) === String(id))?.name || 'Unfiled'; }
+    function folderName(id) { return id == null ? state.unfiledName : state.folders.find(folder => String(folder.id) === String(id))?.name || state.unfiledName; }
     function folderPath(folder) {
         const names = [folder.name];
         const visited = new Set([String(folder.id)]);
@@ -53,7 +53,7 @@ function initializeBiddingDocuments(panel) {
         return names.join(' / ');
     }
     function folderOptions(select, value = '', excluded = null) {
-        select.replaceChildren(new Option('Unfiled / no parent', ''));
+        select.replaceChildren(new Option(`${state.unfiledName} / no parent`, ''));
         for (const folder of state.folders) {
             let candidate = folder;
             const visited = new Set();
@@ -97,7 +97,7 @@ function initializeBiddingDocuments(panel) {
     function renderFolders() {
         const navigation = find('[data-document-folders]');
         navigation.replaceChildren();
-        const entries = [{ id: '', name: 'All files' }, { id: 'root', name: 'Unfiled' }, ...state.folders.map(folder => ({ ...folder, name: folderPath(folder) }))];
+        const entries = [{ id: '', name: 'All files' }, { id: 'root', name: state.unfiledName }, ...state.folders.map(folder => ({ ...folder, name: folderPath(folder) }))];
         for (const folder of entries) {
             const active = String(folder.id) === state.folder;
             const button = textNode('button', folder.name, `block w-full truncate rounded-lg px-3 py-2 text-left text-xs ${active ? 'bg-white font-semibold text-blue-700 shadow-sm' : 'text-slate-600 hover:bg-white'}`);
@@ -109,8 +109,9 @@ function initializeBiddingDocuments(panel) {
             navigation.append(button);
         }
         const current = state.folders.find(folder => String(folder.id) === state.folder);
-        find('[data-document-folder-title]').textContent = current ? folderPath(current) : state.folder === 'root' ? 'Unfiled' : 'All files';
-        panel.querySelectorAll('[data-document-folder-mutable]').forEach(button => { button.hidden = !(current && state.permissions.update); });
+        find('[data-document-folder-title]').textContent = current ? folderPath(current) : state.folder === 'root' ? state.unfiledName : 'All files';
+        find('[data-document-action="rename-folder"]').hidden = !(state.permissions.update && (current || state.folder === 'root'));
+        find('[data-document-action="delete-folder"]').hidden = !(state.permissions.update && current);
         folderOptions(find('[data-document-upload-folder]'), state.folder);
     }
     function renderDocuments() {
@@ -169,7 +170,7 @@ function initializeBiddingDocuments(panel) {
             url.searchParams.set('page', state.page);
             const data = await request(url, { signal: controller.signal });
             if (controller.signal.aborted || loadController !== controller) return;
-            Object.assign(state, { folders: data.folders, documents: data.documents, permissions: data.permissions, limits: data.limits, meta: data.meta });
+            Object.assign(state, { folders: data.folders, documents: data.documents, permissions: data.permissions, unfiledName: data.unfiled_name || 'Unfiled', limits: data.limits, meta: data.meta });
             if (state.page > data.meta.last_page && state.page > 1) { state.page = Math.max(1, data.meta.last_page); await load(); return; }
             panel.querySelectorAll('[data-document-upload]').forEach(element => { element.hidden = !state.permissions.upload; });
             panel.querySelectorAll('[data-document-mutable]').forEach(element => { element.hidden = !state.permissions.update; });
@@ -274,18 +275,18 @@ function initializeBiddingDocuments(panel) {
         modal = { mode, record, page: 1, meta: {} };
         modalForm.reset();
         showError(null, find('[data-document-dialog-error]'));
-        find('[data-document-dialog-title]').textContent = mode === 'document' ? 'Edit document' : mode === 'history' ? `Versions: ${record.display_name}` : record ? 'Edit folder' : 'New folder';
+        find('[data-document-dialog-title]').textContent = mode === 'document' ? 'Edit document' : mode === 'history' ? `Versions: ${record.display_name}` : mode === 'root-folder' ? 'Rename folder' : record ? 'Edit folder' : 'New folder';
         const isHistory = mode === 'history';
         find('[data-document-name-field]').hidden = isHistory;
         modalForm.elements.name.disabled = isHistory;
         find('[data-document-description-field]').hidden = mode !== 'document';
-        find('[data-document-folder-field]').hidden = isHistory;
+        find('[data-document-folder-field]').hidden = isHistory || mode === 'root-folder';
         find('[data-document-history]').hidden = !isHistory;
         find('[data-document-history-pages]').hidden = true;
         find('[data-document-dialog-save]').hidden = isHistory;
         find('[data-document-dialog-save]').disabled = false;
-        modalForm.elements.name.maxLength = mode === 'folder' ? 120 : 255;
-        modalForm.elements.name.value = mode === 'document' ? record.display_name : record?.name || '';
+        modalForm.elements.name.maxLength = mode === 'folder' || mode === 'root-folder' ? 120 : 255;
+        modalForm.elements.name.value = mode === 'document' ? record.display_name : mode === 'root-folder' ? state.unfiledName : record?.name || '';
         modalForm.elements.description.value = record?.description || '';
         folderOptions(modalForm.elements.folder_id, mode === 'document' ? record.folder_id : record?.parent_id ?? state.folder, mode === 'folder' ? record?.id : null);
         if (!dialog.open) dialog.showModal();
@@ -328,7 +329,7 @@ function initializeBiddingDocuments(panel) {
         try {
             const folder = modalForm.elements.folder_id.value || null;
             const payload = modal.mode === 'document' ? { display_name: modalForm.elements.name.value, description: modalForm.elements.description.value, folder_id: folder } : { name: modalForm.elements.name.value, parent_id: folder };
-            const url = modal.mode === 'document' ? modal.record.update_url : modal.record ? folderUrl('folderUpdateUrl', modal.record.id) : panel.dataset.folderStoreUrl;
+            const url = modal.mode === 'document' ? modal.record.update_url : modal.mode === 'root-folder' ? panel.dataset.unfiledFolderUpdateUrl : modal.record ? folderUrl('folderUpdateUrl', modal.record.id) : panel.dataset.folderStoreUrl;
             const result = await request(url, { method: modal.record ? 'PUT' : 'POST', body: JSON.stringify(payload) });
             dialog.close();
             await load();
@@ -375,7 +376,7 @@ function initializeBiddingDocuments(panel) {
             if (action === 'retry') await load();
             else if (action === 'folder') { state.folder = button.dataset.folderId; state.page = 1; await load(); }
             else if (action === 'new-folder') openModal('folder');
-            else if (action === 'rename-folder') openModal('folder', state.folders.find(folder => String(folder.id) === state.folder));
+            else if (action === 'rename-folder') openModal(state.folder === 'root' ? 'root-folder' : 'folder', state.folders.find(folder => String(folder.id) === state.folder));
             else if (action === 'delete-folder') {
                 const folder = state.folders.find(entry => String(entry.id) === state.folder);
                 if (!window.confirm(`Delete the empty folder "${folder.name}"?`)) return;

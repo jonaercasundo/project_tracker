@@ -10,7 +10,7 @@
     $projectCode = $fieldValue('project_code', $project->project_code ?? '');
     $isOtherProjectCode = $projectCode !== '' && !in_array($projectCode, $projectCodes, true);
     $otherProjectCode = $fieldValue('project_code_other', $isOtherProjectCode && !session()->hasOldInput('project_code') ? $projectCode : '');
-    $formLots = session()->hasOldInput('hierarchy_present') ? old('lots', []) : ($biddingLots ?? [['lot_no' => 'Lot 1', 'country_code' => 'PH', 'addresses' => []]]);
+    $formLots = session()->hasOldInput('hierarchy_present') ? old('lots', []) : ($biddingLots ?? [['lot_no' => '1', 'country_code' => 'PH', 'addresses' => []]]);
     $formLots = is_array($formLots) ? $formLots : [];
     $legacyOriginals = [];
     $savedLotSnapshots = [];
@@ -82,7 +82,7 @@
     <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div class="border-b border-slate-100 px-5 py-4"><h2 class="text-sm font-semibold text-slate-900">Document control</h2></div>
         <div class="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
-            @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_by', 'label' => 'Prepared by']])
+            @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_by', 'label' => 'Prepared by', 'default' => auth()->user()?->name ?? '']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'prepared_date', 'label' => 'Prepared date', 'type' => 'date']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'verified_by', 'label' => 'Verified by']])
             @include('operation.bidding.partials._field', ['field' => ['key' => 'notes_special_condition', 'label' => 'Notes / special conditions', 'type' => 'textarea', 'max' => 10000, 'wide' => true, 'rows' => 3]])

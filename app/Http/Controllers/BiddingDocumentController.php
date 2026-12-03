@@ -43,6 +43,7 @@ class BiddingDocumentController extends Controller
         $folders = $bidding->folders()->withCount('documents')->orderBy('name')->orderBy('id')->limit(config('bidding.documents.max_folders'))->get();
 
         return response()->json([
+            'unfiled_name' => $bidding->unfiled_folder_name ?: 'Unfiled',
             'folders' => $folders->map(fn (BiddingDocumentFolder $folder): array => [
                 'id' => $folder->id, 'parent_id' => $folder->parent_id, 'name' => $folder->name,
                 'document_count' => $folder->documents_count,

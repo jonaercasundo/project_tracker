@@ -549,6 +549,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('project.bidding.destroy');
 
         Route::prefix('project/bidding/{bidding}')->name('project.bidding.')->group(function (): void {
+            Route::put('folders/unfiled', [BiddingFolderController::class, 'renameUnfiled'])->name('folders.unfiled.update');
             Route::post('folders', [BiddingFolderController::class, 'store'])->name('folders.store');
             Route::put('folders/{folder}', [BiddingFolderController::class, 'update'])->name('folders.update');
             Route::delete('folders/{folder}', [BiddingFolderController::class, 'destroy'])->name('folders.destroy');
@@ -734,6 +735,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('bidding.destroy');
 
         Route::prefix('bidding/{bidding}')->middleware('company.context:MMC')->name('bidding.')->group(function (): void {
+            Route::put('folders/unfiled', [BiddingFolderController::class, 'renameUnfiled'])->name('folders.unfiled.update');
             Route::post('folders', [BiddingFolderController::class, 'store'])->name('folders.store');
             Route::put('folders/{folder}', [BiddingFolderController::class, 'update'])->name('folders.update');
             Route::delete('folders/{folder}', [BiddingFolderController::class, 'destroy'])->name('folders.destroy');

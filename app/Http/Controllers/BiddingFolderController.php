@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreBiddingFolderRequest;
 use App\Http\Requests\UpdateBiddingFolderRequest;
+use App\Http\Requests\UpdateUnfiledFolderNameRequest;
 use App\Models\BiddingDocumentFolder;
 use App\Models\ProjectInformation;
 use App\Services\BiddingDocumentService;
@@ -19,6 +20,13 @@ class BiddingFolderController extends Controller
         $folder = $this->documents->createFolder($bidding, $request->validated(), $request->user());
 
         return response()->json(['message' => 'Folder created.', 'folder' => $this->presentFolder($folder)], 201);
+    }
+
+    public function renameUnfiled(UpdateUnfiledFolderNameRequest $request, ProjectInformation $bidding): JsonResponse
+    {
+        $bidding = $this->documents->renameUnfiledFolder($bidding, $request->validated('name'));
+
+        return response()->json(['message' => 'Folder renamed.', 'name' => $bidding->unfiled_folder_name]);
     }
 
     public function update(UpdateBiddingFolderRequest $request, ProjectInformation $bidding, BiddingDocumentFolder $folder): JsonResponse

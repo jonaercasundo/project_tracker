@@ -2,7 +2,7 @@
     $fieldKey = $field['key'];
     $fieldType = $field['type'] ?? 'text';
     $fieldId = 'bidding-'.$fieldKey;
-    $fieldDefault = $fieldKey === 'date_of_pre_bid_conference' ? ($project->pre_bid_conf ?? '') : ($project->{$fieldKey} ?? '');
+    $fieldDefault = $field['default'] ?? ($fieldKey === 'date_of_pre_bid_conference' ? ($project->pre_bid_conf ?? '') : ($project->{$fieldKey} ?? ''));
 @endphp
 <div class="flex flex-col gap-1.5 {{ $field['wide'] ?? false ? 'sm:col-span-2' : '' }}">
     <label for="{{ $fieldId }}" class="text-xs font-semibold text-slate-600">{{ $field['label'] }} @if($field['required'] ?? false)<span class="text-red-600" aria-hidden="true">*</span>@endif</label>

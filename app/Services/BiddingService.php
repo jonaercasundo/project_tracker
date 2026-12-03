@@ -144,6 +144,7 @@ class BiddingService
             }
 
             $project->update(['status' => $previousStatus]);
+            $project->lots()->update(['is_awarded' => false]);
             $linkedProject = $project->implementationProject()->lockForUpdate()->first();
             DB::table('project_award_events')->insert([
                 'project_information_id' => $project->getKey(),
@@ -196,6 +197,9 @@ class BiddingService
         }
         $this->reconcile($project->lots(), $rows, function (ProjectLot $lot, array $data, string $path) use ($project): void {
             $attributes = ['lot_no' => $data['lot_no']];
+            if ($project->status === 'Awarded') {
+                $attributes['is_awarded'] = filter_var($data['is_awarded'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            }
             if (array_key_exists('school_ids', $data)) {
                 $schoolIds = preg_split('/[\s,;]+/u', trim((string) ($data['school_ids'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
                 $attributes['school_ids'] = array_values(array_unique($schoolIds));
@@ -354,7 +358,7 @@ class BiddingService
                 $lotTotal = $lotTotal->plus($item->total_amount ?? '0');
             }
             $lot->setAttribute('calculated_item_total', self::amount($lotTotal));
-            $row = Arr::only($lot->toArray(), ['id', 'lot_no', 'region_code', 'province_code', 'city_code', 'barangay_code']);
+            $row = Arr::only($lot->toArray(), ['id', 'lot_no', 'is_awarded', 'region_code', 'province_code', 'city_code', 'barangay_code']);
             $row['school_ids'] = implode("\n", $lot->school_ids ?? []);
             $row['country_code'] = 'PH';
             $row['legacy_country'] = $lot->country !== 'Philippines' ? $lot->country : null;

@@ -25,7 +25,7 @@
         </form>
     @endif
     @forelse($project->lots as $lot)
-        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">{{ $lot->lot_no }}</h2></div>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">{{ $lot->lot_no }}</h2>@if($lot->is_awarded)<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">Awarded</span>@endif</div>
             <div class="space-y-4 p-5"><p class="text-xs text-slate-500">{{ collect([$lot->country, $lot->region, $lot->province, $lot->city_municipality, $lot->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</p>
                 @if(!empty($lot->school_ids))<section class="space-y-2 rounded-lg border border-blue-100 bg-blue-50/50 p-4"><h3 class="text-xs font-semibold text-slate-800">School IDs</h3><p class="break-words text-sm text-slate-700">{{ implode(', ', $lot->school_ids) }}</p></section>@endif
                 @if($lot->delivery_address)<p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Existing lot delivery address: {{ $lot->delivery_address }}</p>@endif

@@ -134,9 +134,10 @@ abstract class BiddingRequest extends FormRequest
             'notes_special_condition' => ['sometimes', 'nullable', 'string', 'max:10000'],
             'status' => ['sometimes', 'required', Rule::in(['Draft', 'For Review', 'Published', 'Awarded', 'Cancelled', 'Completed'])],
             'lots' => [$required, 'array', 'min:1', 'max:20'],
-            'lots.*' => ['array:id,lot_no,school_ids,country_code,region_code,province_code,city_code,barangay_code,addresses,addresses_present,legacy_items,legacy_items_present'],
+            'lots.*' => ['array:id,lot_no,is_awarded,school_ids,country_code,region_code,province_code,city_code,barangay_code,addresses,addresses_present,legacy_items,legacy_items_present'],
             'lots.*.id' => ['sometimes', 'integer', 'min:1', 'distinct'],
             'lots.*.lot_no' => ['required', 'string', 'max:50', 'distinct:ignore_case'],
+            'lots.*.is_awarded' => ['sometimes', 'boolean'],
             'lots.*.school_ids' => ['sometimes', 'nullable', 'string', 'max:100000'],
             'lots.*.country_code' => ['sometimes', Rule::in(['PH'])],
             'lots.*.addresses_present' => ['sometimes', 'boolean'],
@@ -194,6 +195,11 @@ abstract class BiddingRequest extends FormRequest
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }
+            $bidding = $this->route('bidding');
+            $status = $this->input('status', $bidding instanceof ProjectInformation ? $bidding->status : 'Draft');
+            if ($status === 'Awarded' && ($this->has('status') || $this->has('lots')) && ! collect($this->input('lots', []))->contains(fn ($lot): bool => is_array($lot) && filter_var($lot['is_awarded'] ?? false, FILTER_VALIDATE_BOOLEAN))) {
+                $validator->errors()->add('lots', 'Select at least one awarded lot before saving.');
+            }
             $itemCount = 0;
             foreach ($this->input('lots', []) as $index => $lot) {
                 $schoolIds = preg_split('/[\s,;]+/u', trim((string) ($lot['school_ids'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
@@ -202,7 +208,6 @@ abstract class BiddingRequest extends FormRequest
                 }
                 $location = $lot;
                 $locationFields = ['region_code', 'province_code', 'city_code', 'barangay_code'];
-                $bidding = $this->route('bidding');
                 if ($bidding instanceof ProjectInformation && isset($lot['id']) && array_intersect($locationFields, array_keys($lot)) !== []) {
                     $savedLot = $bidding->lots()->whereKey($lot['id'])->first($locationFields);
                     if ($savedLot !== null) {

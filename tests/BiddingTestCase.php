@@ -68,6 +68,7 @@ class BiddingTestCase extends TestCase
             'tests/Fixtures/migrations/2026_10_16_000001_create_legacy_projects_table.php',
             'database/migrations/2026_10_16_071700_add_project_award_synchronization.php',
             'database/migrations/2026_12_03_031216_expand_project_names_for_long_bidding_titles.php',
+            'database/migrations/2026_12_03_033358_add_awarded_flag_to_bidding_lots.php',
         ]];
     }
 
@@ -144,6 +145,7 @@ class BiddingTestCase extends TestCase
         return ['lots' => $project->lots->map(fn (ProjectLot $lot): array => [
             'id' => $lot->id,
             'lot_no' => $lot->lot_no,
+            'is_awarded' => $lot->is_awarded,
             'addresses' => $lot->addresses->map(fn ($address): array => [
                 'id' => $address->id,
                 'delivery_address' => $address->delivery_address,

@@ -887,7 +887,10 @@ it('rejects more than one thousand aggregate items even when each collection is 
 
 function completeAwardPayload(BiddingTestCase $test): array
 {
-    return array_replace($test->validBiddingPayload(), [
+    $payload = $test->validBiddingPayload();
+    $payload['lots'][0]['is_awarded'] = true;
+
+    return array_replace($payload, [
         'reference_no' => fake()->unique()->bothify('PHILGEPS-########'),
         'contract_amount' => '875.25',
         'approved_budget_contract_abc' => '1000.00',
@@ -897,6 +900,41 @@ function completeAwardPayload(BiddingTestCase $test): array
         'status' => 'Awarded',
     ]);
 }
+
+it('requires at least one selected lot when awarding a bidding document', function () {
+    $this->signInBiddingUser();
+    $payload = completeAwardPayload($this);
+    $payload['lots'][0]['is_awarded'] = false;
+
+    $this->postJson(route('project.bidding.store'), $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('lots');
+
+    $this->assertDatabaseCount('project_information', 0);
+});
+
+it('stores awarded lot selection with that lot and its school IDs', function () {
+    $this->signInBiddingUser();
+    $payload = completeAwardPayload($this);
+    $payload['lots'][0]['school_ids'] = '10001 10002';
+    $payload['lots'][] = array_replace($payload['lots'][0], [
+        'lot_no' => '2',
+        'school_ids' => '20001 20002',
+        'is_awarded' => false,
+        'addresses' => [],
+        'legacy_items' => [],
+    ]);
+    $payload['lots'][0]['is_awarded'] = false;
+    $payload['lots'][1]['is_awarded'] = true;
+
+    $this->post(route('project.bidding.store'), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+    $lots = ProjectLot::query()->get()->keyBy('lot_no');
+    expect($lots['Lot 1']->is_awarded)->toBeFalse()
+        ->and($lots['Lot 1']->school_ids)->toBe(['10001', '10002'])
+        ->and($lots['2']->is_awarded)->toBeTrue()
+        ->and($lots['2']->school_ids)->toBe(['20001', '20002']);
+});
 
 it('does not advance the linked Project List record from an unverified bidding status alone', function () {
     $this->signInBiddingUser();

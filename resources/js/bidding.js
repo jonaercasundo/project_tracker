@@ -49,6 +49,9 @@ function initializeBidding(form) {
             for (const input of section.querySelectorAll('[data-required-in-status]')) {
                 input.required = input.dataset.requiredInStatus === status;
             }
+            for (const input of section.querySelectorAll('[data-disabled-when-hidden]')) {
+                input.disabled = section.hidden;
+            }
         }
 
         for (const marker of form.querySelectorAll('[data-required-marker]')) {

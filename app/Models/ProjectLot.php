@@ -13,6 +13,7 @@ class ProjectLot extends Model
     protected $fillable = [
         'project_id',
         'lot_no',
+        'is_awarded',
         'school_ids',
         'country',
         'region',
@@ -30,7 +31,7 @@ class ProjectLot extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['school_ids' => 'array'];
+        return ['school_ids' => 'array', 'is_awarded' => 'boolean'];
     }
 
     /**

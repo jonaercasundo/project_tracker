@@ -24,6 +24,7 @@
             <button type="submit" class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-800">Record award reversal</button>
         </form>
     @endif
+    @if($showLotsAndDocumentControl ?? true)
     @forelse($project->lots as $lot)
         <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">Lot {{ $lot->lot_no }}</h2>@if($lot->is_awarded)<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">Awarded</span>@endif</div>
             <div class="space-y-4 p-5"><p class="text-xs text-slate-500">{{ collect([$lot->country, $lot->region, $lot->province, $lot->city_municipality, $lot->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</p>
@@ -48,4 +49,5 @@
         </section>
     @empty<p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">No lots added.</p>@endforelse
     <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><h2 class="text-sm font-semibold text-slate-900">Document control</h2><dl class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">@foreach(['prepared_by' => 'Prepared by', 'prepared_date' => 'Prepared date', 'verified_by' => 'Verified by'] as $key => $label)<div><dt class="text-xs text-slate-500">{{ $label }}</dt><dd class="mt-1 text-sm text-slate-700">{{ $project->{$key} instanceof \DateTimeInterface ? $project->{$key}->format('Y-m-d') : ($project->{$key} ?? 'Not provided') }}</dd></div>@endforeach</dl>@if($project->notes_special_condition)<p class="mt-4 whitespace-pre-wrap border-t border-slate-100 pt-4 text-sm text-slate-600">{{ $project->notes_special_condition }}</p>@endif</section>
+    @endif
 </div>

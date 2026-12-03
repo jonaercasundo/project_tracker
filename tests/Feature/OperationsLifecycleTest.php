@@ -71,15 +71,18 @@ function lifecycleEvidenceDocument(ProjectInformation $bidding, string $name): B
     ]);
 }
 
-it('renders existing operations totals without creating a duplicate project master', function () {
+it('renders the lifecycle overview without the removed summary cards or a duplicate project master', function () {
     $records = lifecycleRecords();
     $this->signInBiddingUser();
 
     $this->get(route('operations.lifecycle.index'))
         ->assertOk()
         ->assertSee('Operations Bidding & Project Lifecycle', false)
-        ->assertSee('Bidding opportunities')
-        ->assertSee('Data-backed signals')
+        ->assertDontSee('Bidding opportunities')
+        ->assertDontSee('Active bids')
+        ->assertDontSee('Awarded bidding lots')
+        ->assertDontSee('Project values')
+        ->assertDontSee('Data-backed signals')
         ->assertSee('Project List status stays authoritative')
         ->assertSee('SME Lifecycle Package');
 

@@ -495,13 +495,27 @@ class OperationsLifecycleController extends Controller
         return redirect()->route('operations.lifecycle.show', $track)->with('success', 'Lifecycle tracking started for the existing record.');
     }
 
-    public function show(Request $request, ProjectLifecycleTrack $track, ProjectLifecycleService $lifecycle): View
+    public function show(Request $request, ProjectLifecycleTrack $track, ProjectLifecycleService $lifecycle, ProjectLifecycleSourceMatcher $matcher): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $this->requireMmcCompany($request->user());
         abort_unless((int) $track->company_id === (int) $company->company_id, 404);
 
         $track->load(['project', 'bidding.documents', 'legacyLot', 'biddingLot', 'owner', 'creator', 'tasks.owner', 'events.actor']);
+        if (! $track->project && $track->bidding) {
+            $candidates = $matcher->candidates($track->bidding, $company);
+            if ($candidates->count() === 1) {
+                $candidate = $candidates->first()['project'];
+                $candidateLink = $candidate->project_information_id;
+                $linkedProjectId = Schema::hasColumn('projects', 'project_information_id')
+                    ? Project::query()->where('project_information_id', $track->bidding->getKey())->value('project_id')
+                    : null;
+                $linkedElsewhere = $linkedProjectId !== null && (int) $linkedProjectId !== (int) $candidate->project_id;
+                if (($candidateLink === null || (int) $candidateLink === (int) $track->bidding->getKey()) && ! $linkedElsewhere) {
+                    $track->setRelation('project', $candidate);
+                }
+            }
+        }
         if ($track->project && Schema::hasColumn('projects', 'company_id') && $track->project->company_id !== null
             && (int) $track->project->company_id !== (int) $company->company_id) {
             abort(404);
@@ -513,7 +527,7 @@ class OperationsLifecycleController extends Controller
         $documents = $track->bidding?->documents ?? collect();
         $team = User::query()->whereHas('companies', fn ($users) => $users->where('companies.company_id', $company->company_id))
             ->orderBy('name')->get(['user_id', 'name']);
-        $deliveryQuery = Schema::hasTable('deliveries') ? Delivery::query()->where('project_id', $track->project_id ?? -1) : null;
+        $deliveryQuery = Schema::hasTable('deliveries') ? Delivery::query()->where('project_id', $track->project?->project_id ?? -1) : null;
         if ($deliveryQuery && $track->legacy_lot_id) {
             $deliveryQuery->where('lot_id', $track->legacy_lot_id);
         }

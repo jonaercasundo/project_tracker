@@ -77,32 +77,6 @@
 
         <section class="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <div class="space-y-4 xl:col-span-2">
-                @unless($readOnly)
-                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 class="text-sm font-bold text-slate-900">Update lifecycle</h2>
-                    <form method="POST" action="{{ route('operations.lifecycle.update', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @csrf @method('PATCH')
-                        <label class="text-xs font-semibold text-slate-700">Advance to next stage <select name="stage" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Keep current stage</option>@foreach($nextStages as $stage)<option value="{{ $stage }}">{{ $stage }}</option>@endforeach</select></label>
-                        <label class="text-xs font-semibold text-slate-700">Alternative outcome <select name="outcome" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">No outcome change</option>@foreach($outcomes as $outcome)<option value="{{ $outcome }}">{{ $outcome }}</option>@endforeach</select></label>
-                        <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Reason or stage note <textarea name="note" rows="2" maxlength="2000" class="mt-1 block w-full rounded-lg border-slate-300 text-sm" placeholder="Record why this stage or outcome changed."></textarea></label>
-                        <div class="sm:col-span-2"><button class="rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white hover:bg-blue-800">Save lifecycle change</button></div>
-                    </form>
-                </div>
-                @else
-                    <p class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">Finance view is read only. Operations owns bidding records and operational lifecycle updates.</p>
-                @endunless
-
-                <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                    <h2 class="text-sm font-bold text-slate-900">Next action & assigned personnel</h2>
-                    @unless($readOnly)<form method="POST" action="{{ route('operations.lifecycle.update', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        @csrf @method('PATCH')
-                        <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Next action <input name="next_action" value="{{ $track->next_action }}" maxlength="255" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">Deadline <input type="datetime-local" name="next_action_due_at" value="{{ $track->next_action_due_at?->format('Y-m-d\TH:i') }}" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"></label>
-                        <label class="text-xs font-semibold text-slate-700">Owner <select name="owner_user_id" class="mt-1 block w-full rounded-lg border-slate-300 text-sm"><option value="">Unassigned</option>@foreach($team as $member)<option value="{{ $member->user_id }}" @selected($track->owner_user_id === $member->user_id)>{{ $member->name }}</option>@endforeach</select></label>
-                        <div class="sm:col-span-2"><button class="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Save action & owner</button></div>
-                    </form>@else<p class="mt-3 text-sm text-slate-800">{{ $track->next_action ?: 'No action recorded' }}</p><p class="mt-1 text-xs text-slate-500">Due {{ $track->next_action_due_at?->format('M j, Y g:i A') ?? 'No deadline' }} · {{ $track->owner?->name ?? 'Unassigned' }}</p>@endunless
-                </div>
-
                 <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-slate-900">Milestones & required documents</h2><p class="mt-1 text-xs text-slate-500">Tasks are separate from the existing Bidding document archive.</p></div></div>
                     @unless($readOnly)<form method="POST" action="{{ route('operations.lifecycle.tasks.store', $track) }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-4">
@@ -138,12 +112,6 @@
             </div>
 
             <aside class="space-y-4">
-                <section class="rounded-2xl border {{ $riskSignals ? 'border-amber-200 bg-amber-50' : 'border-emerald-200 bg-emerald-50' }} p-5">
-                    <h2 class="text-sm font-bold {{ $riskSignals ? 'text-amber-950' : 'text-emerald-950' }}">Data-backed risk signals</h2>
-                    <p class="mt-1 text-[11px] {{ $riskSignals ? 'text-amber-900' : 'text-emerald-900' }}">Rule-based from recorded actions and deadlines; not represented as verified AI analysis.</p>
-                    @if($riskSignals)<ul class="mt-3 list-inside list-disc space-y-1 text-xs text-amber-950">@foreach($riskSignals as $signal)<li>{{ $signal }}</li>@endforeach</ul>@else<p class="mt-3 text-xs text-emerald-900">No exception was detected from the dates and open tasks currently recorded.</p>@endif
-                </section>
-
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold text-slate-900">Linked source records</h2>
                     <dl class="mt-3 space-y-3 text-xs">
@@ -167,8 +135,16 @@
 
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <h2 class="text-sm font-bold text-slate-900">Delivery & billing progress</h2>
-                    <p class="mt-3 text-xs text-slate-600">DR rows reported delivered or accepted: <strong class="text-slate-900">{{ $deliveredCount }} / {{ $deliveryCount }}</strong></p>
-                    @if($billingCounts->isNotEmpty())<dl class="mt-3 space-y-2 text-xs">@foreach($billingCounts as $status => $count)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ str_replace('_', ' ', ucfirst($status)) }}</dt><dd class="font-semibold text-slate-900">{{ $count }}</dd></div>@endforeach</dl>@else<p class="mt-2 text-xs text-slate-500">No delivery billing records are linked yet.</p>@endif
+                    @if ($track->project)
+                        <p class="mt-3 text-xs text-slate-600">DR rows reported delivered or accepted: <strong class="text-slate-900">{{ $deliveredCount }} / {{ $deliveryCount }}</strong></p>
+                        @if ($billingCounts->isNotEmpty())
+                            <dl class="mt-3 space-y-2 text-xs">@foreach($billingCounts as $status => $count)<div class="flex justify-between gap-2"><dt class="text-slate-500">{{ str_replace('_', ' ', ucfirst($status)) }}</dt><dd class="font-semibold text-slate-900">{{ $count }}</dd></div>@endforeach</dl>
+                        @else
+                            <p class="mt-2 text-xs text-slate-500">No delivery billing records are linked yet.</p>
+                        @endif
+                    @else
+                        <p class="mt-3 text-xs text-amber-800">Delivery progress is unavailable because this Bidding record does not have one exact matching Project List project.</p>
+                    @endif
                 </section>
 
                 <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

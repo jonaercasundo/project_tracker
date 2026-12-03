@@ -421,16 +421,13 @@ function initializeBidding(form) {
             remove.className = 'rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50';
             remove.textContent = 'Remove';
             if (row.source) {
-                const source = document.createElement('span');
-                source.className = 'mr-2 text-xs text-slate-500';
-                source.textContent = row.source;
                 const editSchool = document.createElement('a');
                 editSchool.href = lot.querySelector('[data-school-table]').dataset.schoolEditUrlTemplate
                     .replace('__SCHOOL_ID__', encodeURIComponent(row.schoolId));
                 editSchool.className = 'rounded-md px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50';
                 editSchool.textContent = 'Edit';
                 editSchool.setAttribute('aria-label', `Edit ${row.schoolName || `School ID ${row.schoolId}`} in School Master`);
-                actionCell.append(source, editSchool);
+                actionCell.append(editSchool);
             } else {
                 actionCell.append(edit, remove);
             }

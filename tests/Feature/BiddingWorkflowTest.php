@@ -1075,6 +1075,63 @@ it('keeps manual project creation independent of bidding documents', function (s
     'long name' => str_repeat('Project scope ', 18).'for all schools',
 ]);
 
+it('marks the selected bidding document awarded when its project is saved', function () {
+    $this->signInBiddingUser();
+    $this->post(route('project.bidding.store'), $this->validBiddingPayload())
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $bidding = ProjectInformation::query()->sole();
+
+    $this->post(route('projects.store'), [
+        'ref_no' => 'PHILGEPS-FROM-PROJECT-LIST',
+        'contract_number' => $bidding->project_id,
+        'project_information_id' => $bidding->id,
+        'project_name' => 'Awarded from Project List',
+        'agency' => 'Deped',
+        'contract_amount' => '875.25',
+        'ABC' => '1000.00',
+        'notice_of_award_date' => '2026-10-15',
+        'start_date' => '2026-11-01',
+        'end_date' => '2027-02-01',
+        'status' => 'Pending',
+    ])->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($bidding->fresh()->status)->toBe('Awarded')
+        ->and($bidding->fresh()->project_name)->toBe('Awarded from Project List');
+    $project = Project::query()->sole();
+    expect($project->project_information_id)->toBe($bidding->id)
+        ->and($project->project_code)->toBe($bidding->project_id)
+        ->and($project->contract_amount)->toBe('875.25');
+    $this->assertDatabaseHas('project_award_events', [
+        'project_information_id' => $bidding->id,
+        'event_type' => 'bidding_status_awarded',
+        'status_before' => 'Draft',
+    ]);
+});
+
+it('requires an award date before saving a project linked to a bidding document', function () {
+    $this->signInBiddingUser();
+    $this->post(route('project.bidding.store'), $this->validBiddingPayload())
+        ->assertRedirect()->assertSessionHasNoErrors();
+    $bidding = ProjectInformation::query()->sole();
+
+    $this->from(route('projects.index'))->post(route('projects.store'), [
+        'ref_no' => 'PHILGEPS-MISSING-AWARD-DATE',
+        'contract_number' => $bidding->project_id,
+        'project_information_id' => $bidding->id,
+        'project_name' => 'Award date required',
+        'agency' => 'Deped',
+        'contract_amount' => '875.25',
+        'ABC' => '1000.00',
+        'start_date' => '2026-11-01',
+        'end_date' => '2027-02-01',
+        'status' => 'Pending',
+    ])->assertRedirect(route('projects.index'))->assertSessionHasErrors('notice_of_award_date');
+
+    expect($bidding->fresh()->status)->toBe('Draft');
+    $this->assertDatabaseCount('projects', 0);
+    $this->assertDatabaseCount('project_award_events', 0);
+});
+
 it('edits a project from the project directory and redirects after saving changes', function (string $originalName, string $updatedName) {
     $this->signInBiddingUser();
     $project = Project::create([

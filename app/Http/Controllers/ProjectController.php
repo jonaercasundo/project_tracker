@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Keystage;
 use App\Models\LogisticsIntegration;
 use App\Models\Project;
+use App\Models\ProjectInformation;
 use App\Services\ProjectAwardSynchronizationService;
 use App\Services\ProjectBiddingEvidenceService;
 use App\Services\ProjectDetailsService;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ProjectController extends Controller
 {
@@ -69,8 +71,12 @@ class ProjectController extends Controller
 
         $validated = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
         $columns = Schema::getColumnListing('project_information');
+        if (! in_array('status', $columns, true)) {
+            return response()->json(['options' => []])->header('Cache-Control', 'private, no-store');
+        }
+
         $searchableColumns = array_values(array_intersect(['project_id', 'project_code', 'project_id_no', 'project_name', 'reference_no'], $columns));
-        $query = DB::table('project_information');
+        $query = DB::table('project_information')->where('status', 'Draft');
         $company = $request->user()?->currentCompany();
         if ($company !== null && in_array('company_id', $columns, true)) {
             $query->where(function ($owners) use ($company): void {
@@ -100,6 +106,7 @@ class ProjectController extends Controller
             $contractAmount = $billingProject->contract_amount ?? $billingProject->calculated_total ?? null;
 
             return [
+                'id' => (int) $billingProject->id,
                 'project_number' => $value,
                 'project_name' => $billingProject->project_name ?? '',
                 'project_code' => $billingProject->project_code ?? '',
@@ -117,17 +124,18 @@ class ProjectController extends Controller
         return response()->json(['options' => $options])->header('Cache-Control', 'private, no-store');
     }
 
-    public function store(Request $request, ProjectLifecycleSourceMatcher $sourceMatcher, ProjectLifecycleService $lifecycle): RedirectResponse
+    public function store(Request $request, ProjectLifecycleSourceMatcher $sourceMatcher, ProjectLifecycleService $lifecycle, ProjectAwardSynchronizationService $projectSync): RedirectResponse
     {
         $validated = $request->validate([
             'ref_no' => ['required', 'string', 'max:50', Rule::unique('projects', 'ref_no')],
             'contract_number' => ['required', 'string', 'max:255'],
+            'project_information_id' => ['nullable', 'integer', 'exists:project_information,id'],
             'project_name' => 'required|string|max:1000',
             'agency' => 'required|string|max:255',
             'other_agency' => 'exclude_unless:agency,__other__|required|string|max:255',
             'contract_amount' => 'required|numeric|min:0.01',
             'ABC' => 'required|numeric|min:0.01',
-            'notice_of_award_date' => 'nullable|date_format:Y-m-d',
+            'notice_of_award_date' => ['nullable', 'date_format:Y-m-d', Rule::requiredIf($request->filled('project_information_id'))],
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
             'status' => ['required', Rule::in($this->projectStatuses())],
@@ -142,6 +150,9 @@ class ProjectController extends Controller
 
         unset($validated['other_agency']);
 
+        $projectInformationId = $validated['project_information_id'] ?? null;
+        unset($validated['project_information_id']);
+
         $validated['project_code'] = $validated['contract_number'] ?? null;
         unset($validated['contract_number']);
         $company = $request->user()->currentCompany();
@@ -150,7 +161,46 @@ class ProjectController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($validated, $company, $sourceMatcher, $lifecycle, $request): void {
+            DB::transaction(function () use ($validated, $company, $sourceMatcher, $lifecycle, $request, $projectInformationId, $projectSync): void {
+                if ($projectInformationId !== null) {
+                    if (! Schema::hasColumn('projects', 'project_information_id')) {
+                        throw ValidationException::withMessages([
+                            'project_information_id' => 'Bidding document linking is not available yet.',
+                        ]);
+                    }
+
+                    $bidding = ProjectInformation::query()->lockForUpdate()->findOrFail($projectInformationId);
+                    Gate::authorize('update', $bidding);
+                    $columns = Schema::getColumnListing('project_information');
+                    $selectedNumberColumn = collect(['project_id', 'project_code', 'project_id_no'])
+                        ->first(fn (string $column): bool => in_array($column, $columns, true) && filled($bidding->{$column} ?? null));
+                    if ($selectedNumberColumn === null || trim((string) $bidding->{$selectedNumberColumn}) !== trim($validated['project_code'])) {
+                        throw ValidationException::withMessages([
+                            'contract_number' => 'The selected billing document does not match this Project Number. Select it again.',
+                        ]);
+                    }
+                    if ($company !== null && in_array('company_id', $columns, true)
+                        && $bidding->company_id !== null && (int) $bidding->company_id !== (int) $company->company_id) {
+                        abort(404);
+                    }
+
+                    $statusBefore = $bidding->status;
+                    $bidding->fill([
+                        'reference_no' => $validated['ref_no'],
+                        'project_name' => $validated['project_name'],
+                        'procuring_entity' => $validated['agency'],
+                        'contract_amount' => $validated['contract_amount'],
+                        'approved_budget_contract_abc' => $validated['ABC'],
+                        'notice_of_award_date' => $validated['notice_of_award_date'],
+                        'start_date' => $validated['start_date'],
+                        'end_date' => $validated['end_date'],
+                        'status' => 'Awarded',
+                    ])->saveQuietly();
+                    $projectSync->syncFromBidding($bidding, true, $statusBefore !== 'Awarded', $statusBefore, $request->user()->user_id);
+
+                    return;
+                }
+
                 $project = Project::create($validated);
                 if ($company?->code === 'MMC' && $sourceMatcher->supportsDurableLinks()) {
                     $biddings = $sourceMatcher->biddingsForProject($project, $company);

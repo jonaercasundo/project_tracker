@@ -487,20 +487,17 @@ it('returns searchable project numbers and autofill details from MMC and legacy 
     DB::table('project_information')->insert([
         'project_id' => 'LEGACY-001',
         'project_name' => 'Legacy textbook project',
+        'status' => 'Draft',
     ]);
 
     $this->getJson(route('projects.billing-project-options', ['q' => 'textbook']))
-        ->assertOk()->assertJsonCount(2, 'options')
+        ->assertOk()->assertJsonCount(1, 'options')
+        ->assertJsonPath('options.0.id', 3)
         ->assertJsonPath('options.0.project_number', 'LEGACY-001')
-        ->assertJsonPath('options.1.project_number', 'TX-2026-001')
-        ->assertJsonPath('options.1.project_name', 'Textbook supply project')
-        ->assertJsonPath('options.1.reference_no', 'PHILGEPS-001')
-        ->assertJsonPath('options.1.contract_amount', '150000.00')
-        ->assertJsonPath('options.1.abc', '175000.00');
+        ->assertJsonPath('options.0.project_name', 'Legacy textbook project');
 
     $this->getJson(route('projects.billing-project-options', ['q' => 'TX-2026-001']))
-        ->assertOk()->assertJsonCount(1, 'options')
-        ->assertJsonPath('options.0.project_number', 'TX-2026-001');
+        ->assertOk()->assertJsonCount(0, 'options');
 });
 
 it('uses OCR to prefill an item row without requiring AI configuration', function () {

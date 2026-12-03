@@ -362,10 +362,10 @@
                         <div>
                             <label for="billing-project-number" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Project No. <span class="text-rose-500">*</span></label>
                             <div class="relative" @click.outside="projectNumberOpen = false">
-                                <input type="text" id="billing-project-number" name="contract_number" x-model="projectNumberSearch" x-ref="projectNumberInput" required
+                                <input type="text" id="billing-project-number" name="contract_number" value="{{ old('contract_number') }}" x-model="projectNumberSearch" x-ref="projectNumberInput" required
                                     role="combobox" aria-autocomplete="list" aria-controls="billing-project-number-options"
                                     :aria-expanded="projectNumberOpen.toString()" autocomplete="off"
-                                    @focus="openProjectNumberOptions()" @input="openProjectNumberOptions(200)"
+                                    @focus="openProjectNumberOptions()" @input="selectedBillingDocumentId = ''; openProjectNumberOptions(200)"
                                     @keydown.arrow-down.prevent="moveProjectNumberOption(1)"
                                     @keydown.arrow-up.prevent="moveProjectNumberOption(-1)"
                                     @keydown.enter.prevent="selectActiveProjectNumber()"
@@ -403,6 +403,7 @@
                                     </template>
                                 </div>
                             </div>
+                            <input type="hidden" name="project_information_id" x-model="selectedBillingDocumentId">
                             <p class="mt-1 text-[10px] text-slate-400">Required. Select a billing document to fill its project details, or type a number manually.</p>
                         </div>
                     </div>
@@ -518,6 +519,7 @@
                         <label for="project_notice_of_award_date" class="block text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Date awarded</label>
                         <input type="date" id="project_notice_of_award_date" name="notice_of_award_date"
                             value="{{ old('notice_of_award_date') }}"
+                            :required="Boolean(selectedBillingDocumentId)"
                             class="w-full text-sm rounded-xl border-slate-200 py-2 focus:ring-1 focus:ring-blue-500 focus:border-blue-500">
                     </div>
 
@@ -593,6 +595,7 @@
             abc: { raw: @js(old('ABC', '')), display: '' },
             errors: { amount: '', abc: '' },
             projectNumberSearch: @js(is_string(old('contract_number')) ? old('contract_number') : ''),
+            selectedBillingDocumentId: @js(old('project_information_id', '')),
             projectNumberOptions: [],
             projectNumberOpen: false,
             projectNumberLoading: false,
@@ -673,6 +676,7 @@
 
             selectProjectNumberOption(option) {
                 this.projectNumberSearch = option.project_number ?? '';
+                this.selectedBillingDocumentId = String(option.id ?? '');
                 this.projectNumberOpen = false;
                 const form = this.$refs.addProjectForm;
                 const projectNameInput = form.querySelector('[name="project_name"]');

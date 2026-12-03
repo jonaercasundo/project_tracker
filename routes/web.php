@@ -666,6 +666,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('finance.plans.destroy');
 
         Route::middleware('company.context:MMC')->group(function (): void {
+            Route::get('/finance/operations/projects/{project}', [ProjectController::class, 'financeShow'])
+                ->whereNumber('project')->name('finance.projects.show');
+
             Route::prefix('/finance/operations/lifecycle')->name('finance.operations.lifecycle.')->group(function (): void {
                 Route::get('/', [OperationsLifecycleController::class, 'index'])->name('index');
                 Route::get('/{track}', [OperationsLifecycleController::class, 'show'])

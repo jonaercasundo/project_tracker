@@ -5,6 +5,7 @@ use App\Models\Project;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLifecycleTrack;
 use App\Models\User;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\FinancialPlanTestCase;
 
@@ -50,7 +51,7 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
 
     $this->get(route('finance.operations.lifecycle.index'))
         ->assertOk()
-        ->assertSee('Bidding & Project Monitoring')
+        ->assertSee('Project & Bidding List')
         ->assertSee(route('finance.operations.lifecycle.index'))
         ->assertSee('Lifecycle Finance View')
         ->assertSee('Finance view is read only')
@@ -64,6 +65,52 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
         ->assertDontSee('Save lifecycle change')
         ->assertDontSee('Save action &amp; owner')
         ->assertDontSee('Add task');
+
+    $this->get(route('bidding.show', $track->bidding))
+        ->assertOk()
+        ->assertDontSee('Edit bidding')
+        ->assertDontSee('Record award reversal')
+        ->assertDontSee('Document control')
+        ->assertDontSee('Documents');
+});
+
+it('opens project-only finance list entries in a read-only project view', function () {
+    $this->signInBiddingUser('finance');
+    $project = Project::query()->create([
+        'project_name' => 'Finance Read Only Project '.fake()->unique()->numerify('####'),
+        'project_code' => 'FIN-READ-'.fake()->unique()->numerify('####'),
+        'ref_no' => 'FIN-READ-REF-'.fake()->unique()->numerify('####'),
+        'agency' => 'Finance Test Agency',
+        'contract_amount' => '250.00',
+        'ABC' => '300.00',
+        'status' => 'Implementation',
+    ]);
+
+    $this->get(route('finance.operations.lifecycle.index'))
+        ->assertSee(route('finance.projects.show', $project), false);
+
+    $this->get(route('finance.projects.show', $project))
+        ->assertOk()
+        ->assertSee('Project details')
+        ->assertSee($project->project_name)
+        ->assertDontSee('Edit project')
+        ->assertDontSee('Save changes');
+
+    if (Schema::hasColumn('projects', 'company_id')) {
+        $otherCompany = Company::query()->create(['code' => 'MI', 'name' => 'MI', 'is_active' => true]);
+        $otherProject = Project::query()->create([
+            'company_id' => $otherCompany->company_id,
+            'project_name' => 'Other Company Project',
+            'project_code' => 'FIN-OTHER-'.fake()->unique()->numerify('####'),
+            'ref_no' => 'FIN-OTHER-REF-'.fake()->unique()->numerify('####'),
+            'agency' => 'Other Company',
+            'contract_amount' => '0.00',
+            'ABC' => '0.00',
+            'status' => 'Pending',
+        ]);
+
+        $this->get(route('finance.projects.show', $otherProject))->assertNotFound();
+    }
 });
 
 it('keeps finance users from writing lifecycle changes and hides another company records', function () {

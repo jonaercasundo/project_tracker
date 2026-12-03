@@ -13,7 +13,7 @@
         </dl>
         <div class="grid grid-cols-1 gap-4 border-t border-slate-100 bg-slate-50 p-5 sm:grid-cols-2"><div><p class="text-xs text-slate-500">Awarded contract amount</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->contract_amount) }}</p></div><div><p class="text-xs text-slate-500">Approved Budget for the Contract (ABC)</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->approved_budget_contract_abc) }}</p></div></div>
     </section>
-    @if($project->status === 'Awarded' && auth()->user()?->hasRole('finance'))
+    @if(($showAwardReversal ?? true) && $project->status === 'Awarded' && auth()->user()?->hasRole('finance'))
         <form method="POST" action="{{ route($biddingRoutePrefix.'.award-reversal', $project) }}" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
             @csrf
             <h2 class="text-sm font-semibold text-amber-900">Reverse award</h2>

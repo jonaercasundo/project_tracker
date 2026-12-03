@@ -383,7 +383,7 @@ class OperationsLifecycleController extends Controller
             ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'finance.operations.lifecycle.show' : 'operations.lifecycle.show', $track)
             : ($bidding !== null
                 ? route(request()->routeIs('finance.operations.lifecycle.*') ? 'bidding.show' : 'project.bidding.show', $bidding)
-                : route('projects.show', $project));
+                : route(request()->routeIs('finance.operations.lifecycle.*') ? 'finance.projects.show' : 'projects.show', $project));
 
         return [
             'track' => $track,

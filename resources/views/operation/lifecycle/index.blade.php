@@ -66,7 +66,7 @@
                                         <p class="mt-1"><a href="{{ route($readOnly ? 'bidding.show' : 'project.bidding.show', $bidding) }}" class="font-semibold text-blue-700 hover:underline">Bidding #{{ $bidding->getKey() }}</a> {{ $bidding->reference_no }}</p>
                                     @endif
                                     @if ($project)
-                                        <p class="mt-1"><a href="{{ route('projects.show', $project) }}" class="font-semibold text-blue-700 hover:underline">Project #{{ $project->project_id }}</a> {{ $project->ref_no }}</p>
+                                        <p class="mt-1"><a href="{{ route($readOnly ? 'finance.projects.show' : 'projects.show', $project) }}" class="font-semibold text-blue-700 hover:underline">Project #{{ $project->project_id }}</a> {{ $project->ref_no }}</p>
                                     @endif
                                 </td>
                                 <td class="px-4 py-4 text-slate-600">{{ $project?->agency ?? $bidding?->procuring_entity ?? '-' }}</td>

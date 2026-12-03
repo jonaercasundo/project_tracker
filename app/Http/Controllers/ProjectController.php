@@ -542,6 +542,22 @@ class ProjectController extends Controller
         ] + $summary);
     }
 
+    public function financeShow(Request $request, Project $project): View
+    {
+        Gate::authorize('viewAny', ProjectInformation::class);
+
+        $company = $request->user()?->currentCompany();
+        abort_unless($company?->code === 'MMC', 403);
+
+        if (Schema::hasColumn('projects', 'company_id') && $project->company_id !== null) {
+            abort_unless((int) $project->company_id === (int) $company->company_id, 404);
+        }
+
+        return view('finance.projects.show', [
+            'project' => $project->load('lots'),
+        ]);
+    }
+
     /** @return list<string> */
     private function projectStatuses(): array
     {

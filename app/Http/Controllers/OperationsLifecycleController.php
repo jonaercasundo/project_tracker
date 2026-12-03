@@ -15,6 +15,7 @@ use App\Models\ProjectLifecycleTask;
 use App\Models\ProjectLifecycleTrack;
 use App\Models\ProjectLot;
 use App\Models\User;
+use App\Services\ProjectDeliveryProgressService;
 use App\Services\ProjectLifecycleService;
 use App\Services\ProjectLifecycleSourceMatcher;
 use Illuminate\Contracts\View\View;
@@ -66,7 +67,7 @@ class OperationsLifecycleController extends Controller
         return back()->with('success', 'Existing Bidding and Project List records linked. Their statuses were not changed.');
     }
 
-    public function index(Request $request, ProjectLifecycleService $lifecycle): View
+    public function index(Request $request, ProjectLifecycleService $lifecycle, ProjectDeliveryProgressService $deliveryProgress): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $this->requireMmcCompany($request->user());
@@ -272,8 +273,38 @@ class OperationsLifecycleController extends Controller
         $sourceRows = $this->buildLifecycleIndexRows($tracks, $biddings, $projects, $lifecycle);
         $perPage = 20;
         $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $pageRows = $sourceRows->forPage($currentPage, $perPage)->values();
+        $projectIds = $pageRows->pluck('project')->filter()->pluck('project_id')->map(fn ($projectId): int => (int) $projectId)->unique()->values()->all();
+        if ($projectIds !== []) {
+            $operationalProjects = collect($deliveryProgress->report([
+                'project_ids' => $projectIds,
+                'active_only' => false,
+            ])['projects'])->keyBy('project_id');
+            $pageRows->transform(function (array $row) use ($operationalProjects): array {
+                $projectId = $row['project']?->project_id;
+                $operational = $projectId === null ? null : $operationalProjects->get($projectId);
+                $pipeline = $operational['operational_pipeline'] ?? null;
+                if ($pipeline === null) {
+                    return $row;
+                }
+
+                $billingCount = (int) ($pipeline['billing']['completed'] ?? 0);
+                $billedCount = (int) ($pipeline['billed']['completed'] ?? 0);
+                $deliveryCount = (int) ($operational['total_deliveries_count'] ?? 0);
+                $completedDeliveryCount = (int) ($operational['completed_deliveries_count'] ?? 0);
+                if ($billingCount > 0) {
+                    $row['display']['effective_stage'] = 'Billing';
+                    $row['display']['project_status'] = $billedCount >= $billingCount ? 'Billed' : 'For Billing';
+                } elseif ($deliveryCount > 0) {
+                    $row['display']['effective_stage'] = 'Delivery';
+                    $row['display']['project_status'] = $completedDeliveryCount >= $deliveryCount ? 'Delivered' : 'PDI';
+                }
+
+                return $row;
+            });
+        }
         $records = new LengthAwarePaginator(
-            $sourceRows->forPage($currentPage, $perPage)->values(),
+            $pageRows,
             $sourceRows->count(),
             $perPage,
             $currentPage,

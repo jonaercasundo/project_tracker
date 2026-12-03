@@ -11,14 +11,28 @@ use Illuminate\Support\Facades\Schema;
 
 class ProjectDetailsService
 {
+    public function __construct(private BiddingSchoolService $biddingSchools) {}
+
     /** @var array<string, list<string>> */
     private array $columns = [];
 
     public function schools(Project $project): Builder
     {
-        return DB::table('school as s')->where(function (Builder $query) use ($project): void {
+        $bidding = $this->biddingSchools->biddingFor($project);
+        $manualSchoolIds = $bidding !== null && Schema::hasColumn('lots', 'school_ids')
+            ? $bidding->lots()->get(['school_ids'])->flatMap(fn ($lot) => $lot->school_ids ?? [])->unique()->values()->all()
+            : [];
+        $assignments = $bidding === null ? null : $this->biddingSchools->assignments($bidding);
+
+        return DB::table('school as s')->where(function (Builder $query) use ($project, $manualSchoolIds, $assignments): void {
             $query->where('s.project_id', $project->project_id)
                 ->orWhereIn('s.school_id', DB::table('deliveries')->where('project_id', $project->project_id)->select('school_id'));
+            if ($manualSchoolIds !== []) {
+                $query->orWhereIn('s.school_id', $manualSchoolIds);
+            }
+            if ($assignments !== null) {
+                $query->orWhereIn('s.school_id', $assignments->select('assignments.school_id'));
+            }
         });
     }
 

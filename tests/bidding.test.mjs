@@ -437,6 +437,56 @@ test('folder creation, rename and empty-folder deletion use their own routes', a
 });
 
 const fixtureDirectory = path.resolve('storage/framework/testing/bidding-ui');
+
+test('project schools are searchable without being submitted as manual bidding schools', async () => {
+    const linkedSchools = Array.from({ length: 501 }, (_, index) => ({
+        school_id: String(100000 + index),
+        school_name: `Project school ${index}`,
+        source: 'Project',
+    }));
+    const schoolTable = `
+        <textarea data-school-ids hidden></textarea>
+        <section data-school-table data-linked-schools='${JSON.stringify(linkedSchools)}'>
+            <input type="search" data-school-search>
+            <button type="button" data-school-action="bulk-open">Bulk add</button>
+            <div data-school-bulk-panel hidden>
+                <textarea data-school-bulk-input></textarea>
+                <button type="button" data-school-action="bulk-save">Add</button>
+            </div>
+            <span data-school-scan-message></span>
+            <table><tbody data-school-table-body></tbody></table>
+            <p data-school-empty></p>
+            <div data-school-pagination>
+                <span data-school-page-status></span>
+                <button type="button" data-school-action="page-prev">Previous</button>
+                <button type="button" data-school-action="page-next">Next</button>
+            </div>
+        </section>`;
+    const fixtureHtml = fixture()
+        .replace('data-bidding-lot data-entry-index="0"', 'data-bidding-lot data-school-search-endpoint="/schools/search" data-entry-index="0"')
+        .replace('<span data-bidding-lot-total>', `${schoolTable}<span data-bidding-lot-total>`);
+    const { page, errors } = await open(fixtureHtml, url => url.pathname.endsWith('/schools/search')
+        ? { data: [{ school_id: '012345', school_name: 'Manual school' }] }
+        : standardLookup(url));
+    try {
+        const lot = page.locator('[data-bidding-lot]').first();
+        const action = name => lot.locator(`[data-school-action="${name}"]`);
+        await lot.locator('[data-school-search]').fill('Project school 500');
+        await lot.getByText('100500', { exact: true }).waitFor();
+        assert.equal(await action('remove-row').count(), 0);
+        assert.equal(await lot.locator('[data-school-ids]').inputValue(), '');
+
+        await lot.locator('[data-school-search]').clear();
+        await action('bulk-open').click();
+        await lot.locator('[data-school-bulk-input]').fill('012345');
+        await action('bulk-save').click();
+        await lot.getByText('Manual school', { exact: true }).waitFor();
+        assert.equal(await lot.locator('[data-school-ids]').inputValue(), '012345');
+        assert.deepEqual(errors, []);
+    } finally {
+        await page.close();
+    }
+});
 let actualFixturesAvailable = true;
 try { await access(path.join(fixtureDirectory, 'project-bidding-edit.html')); } catch { actualFixturesAvailable = false; }
 

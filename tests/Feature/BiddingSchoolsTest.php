@@ -11,6 +11,8 @@ use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\BiddingCatalogFixtureFactory;
+use Tests\BiddingLotFixtureFactory;
+use Tests\BiddingProjectFixtureFactory;
 use Tests\BiddingTestCase;
 
 pest()->extend(BiddingTestCase::class)->in(__FILE__);
@@ -24,6 +26,46 @@ class BiddingSchoolFixtureFactory extends Factory
         return ['school_id' => (string) fake()->unique()->numberBetween(100000, 999999), 'school_name' => 'Sample Primary School', 'region' => 'Region I', 'division' => 'Ilocos Norte', 'municipality' => 'Bacarra', 'address' => 'School Master address'];
     }
 }
+
+it('shows matched project deliveries by lot and reflects bidding school edits in the project', function () {
+    $this->signInBiddingUser();
+    $projectId = DB::table('projects')->insertGetId([
+        'ref_no' => 'SCHOOL-SYNC', 'project_name' => 'School synchronization',
+        'agency' => 'Fixture Agency', 'contract_amount' => 100, 'ABC' => 100,
+    ]);
+    $bidding = BiddingProjectFixtureFactory::new()->create(['project_id' => (string) $projectId, 'reference_no' => 'SCHOOL-SYNC']);
+    $firstLot = BiddingLotFixtureFactory::new()->create(['project_id' => $bidding->id, 'lot_no' => '2']);
+    $secondLot = BiddingLotFixtureFactory::new()->create(['project_id' => $bidding->id, 'lot_no' => '9']);
+    $legacyLotId = DB::table('lot')->insertGetId(['project_id' => $projectId, 'lot_name' => '9', 'contract_no' => 'Fixture']);
+    $deliverySchool = BiddingSchoolFixtureFactory::new()->create(['school_id' => '012345']);
+    $newSchool = BiddingSchoolFixtureFactory::new()->create(['school_id' => '023456']);
+    $editedSchool = BiddingSchoolFixtureFactory::new()->create(['school_id' => '034567']);
+    $projectSchool = BiddingSchoolFixtureFactory::new()->create(['school_id' => '045678']);
+    DB::table('deliveries')->insert(['project_id' => $projectId, 'lot_id' => $legacyLotId, 'school_id' => $deliverySchool->school_id]);
+    $this->postJson(route('projects.schools-import.attach', $projectId), ['school_ids' => [$projectSchool->school_id]])
+        ->assertOk()->assertJsonPath('added', 1);
+
+    $this->get(route('project.bidding.edit', $bidding))->assertOk()
+        ->assertViewHas('projectSchoolsWithoutLot', fn (array $schools): bool => array_column($schools, 'school_id') === [$projectSchool->school_id])
+        ->assertViewHas('biddingLots', function (array $lots) use ($firstLot, $secondLot, $deliverySchool): bool {
+            $lots = collect($lots)->keyBy('id');
+
+            return $lots[$firstLot->id]['linked_school_rows'] === []
+                && $lots[$secondLot->id]['school_ids'] === ''
+                && array_column($lots[$secondLot->id]['linked_school_rows'], 'school_id') === [$deliverySchool->school_id];
+        });
+
+    $projectSchools = route('projects.schools-data', $projectId);
+    $payload = $this->biddingHierarchyPayload($bidding);
+    $payload['lots'][0]['school_ids'] = $newSchool->school_id;
+    $this->put(route('project.bidding.update', $bidding), $payload)->assertRedirect()->assertSessionHasNoErrors();
+    $this->getJson($projectSchools)->assertOk()->assertJsonPath('total_count', 3)->assertSee($newSchool->school_id);
+
+    $payload['lots'][0]['school_ids'] = $editedSchool->school_id;
+    $this->put(route('project.bidding.update', $bidding), $payload)->assertRedirect()->assertSessionHasNoErrors();
+    $this->getJson($projectSchools)->assertOk()->assertJsonPath('total_count', 3)
+        ->assertSee($editedSchool->school_id)->assertSee($deliverySchool->school_id)->assertDontSee($newSchool->school_id);
+});
 
 function schoolPackagePlan(string $basis = 'per_school'): array
 {

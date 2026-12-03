@@ -2,6 +2,7 @@
     $lotData = is_array($lot) ? $lot : $lot->toArray();
     $legacyItems = is_array($lotData['legacy_items'] ?? null) ? $lotData['legacy_items'] : [];
     $schoolRows = is_array($lotData['school_rows'] ?? null) ? $lotData['school_rows'] : [];
+    $linkedSchoolRows = $savedLotSnapshots[(string) ($lotData['id'] ?? '')]['linked_school_rows'] ?? [];
 @endphp
 <div data-bidding-lot data-entry-index="{{ $index }}" data-name-prefix="{{ $namePrefix }}" data-school-scan-endpoint="{{ route($biddingRoutePrefix.'.schools.workspace') }}" data-school-search-endpoint="{{ route($biddingRoutePrefix.'.schools.search') }}" data-project-id="{{ $project->id ?? '' }}" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3">
@@ -13,7 +14,7 @@
         <input type="hidden" name="{{ $namePrefix }}[legacy_items_present]" value="1">
         <x-input-error :messages="$errors->get($dotPrefix.'.lot_no')" class="text-xs" />
         <textarea name="{{ $namePrefix }}[school_ids]" data-school-ids rows="1" maxlength="100000" class="hidden" aria-hidden="true">{{ $fieldValue($dotPrefix.'.school_ids', $lotData['school_ids'] ?? '') }}</textarea>
-        <section data-school-table class="space-y-4">
+        <section data-school-table @if($linkedSchoolRows) data-linked-schools="{{ json_encode($linkedSchoolRows, JSON_INVALID_UTF8_SUBSTITUTE) }}" @endif class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" data-school-action="bulk-open" class="rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700">Manual bulk School IDs</button>

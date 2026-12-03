@@ -26,6 +26,9 @@ return new class extends Migration
         });
         Schema::create('deliveries', function (Blueprint $table): void {
             $table->integer('delivery_id')->primary();
+            $table->integer('project_id')->nullable();
+            $table->integer('lot_id')->nullable();
+            $table->string('school_id')->nullable();
         });
     }
 };

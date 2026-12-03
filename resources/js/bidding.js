@@ -376,7 +376,12 @@ function initializeBidding(form) {
                 if (!rows.some(row => row.schoolId === schoolId)) rows.push({ schoolId, schoolName: '' });
             }
         }
-        schoolTableStates.set(lot, { rows, page: 1, editing: null });
+        const linkedRows = JSON.parse(lot.querySelector('[data-school-table]').dataset.linkedSchools || '[]').map(row => ({
+            schoolId: row.school_id,
+            schoolName: row.school_name,
+            source: row.source,
+        }));
+        schoolTableStates.set(lot, { rows, linkedRows, page: 1, editing: null });
         renderSchoolTable(lot);
     }
 
@@ -384,7 +389,9 @@ function initializeBidding(form) {
         const state = schoolTableStates.get(lot);
         const body = lot.querySelector('[data-school-table-body]');
         const query = lot.querySelector('[data-school-search]').value.trim().toLocaleLowerCase();
-        const filteredRows = state.rows.filter(row => `${row.schoolId} ${row.schoolName}`.toLocaleLowerCase().includes(query));
+        const manualIds = new Set(schoolIds(lot));
+        const rows = [...state.rows, ...state.linkedRows.filter(row => !manualIds.has(row.schoolId))];
+        const filteredRows = rows.filter(row => `${row.schoolId} ${row.schoolName}`.toLocaleLowerCase().includes(query));
         const pageSize = 5;
         const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
         state.page = Math.min(state.page, pageCount);
@@ -413,12 +420,16 @@ function initializeBidding(form) {
             remove.dataset.schoolId = row.schoolId;
             remove.className = 'rounded-md px-2 py-1 text-xs font-semibold text-red-600 hover:bg-red-50';
             remove.textContent = 'Remove';
-            actionCell.append(edit, remove);
+            if (row.source) {
+                actionCell.textContent = row.source;
+            } else {
+                actionCell.append(edit, remove);
+            }
             tr.append(idCell, nameCell, actionCell);
             body.append(tr);
         }
         const empty = lot.querySelector('[data-school-empty]');
-        empty.hidden = state.rows.length > 0;
+        empty.hidden = rows.length > 0;
         const pagination = lot.querySelector('[data-school-pagination]');
         pagination.hidden = filteredRows.length <= pageSize;
         lot.querySelector('[data-school-page-status]').textContent = filteredRows.length ? `Showing ${(state.page - 1) * pageSize + 1}–${Math.min(state.page * pageSize, filteredRows.length)} of ${filteredRows.length}` : 'No matching schools';

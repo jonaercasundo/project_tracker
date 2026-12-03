@@ -102,6 +102,16 @@
     </section>
     <section class="space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-sm font-semibold text-slate-900">Lots &amp; school IDs</h2><p class="mt-1 text-xs text-slate-500">For each lot, upload a PDF for OCR/AI reading or enter School IDs in bulk.</p></div><button type="button" data-bidding-action="add-lot" class="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">+ Add lot</button></div>
+        @if(!empty($projectSchoolsWithoutLot))
+            <details class="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+                <summary class="cursor-pointer font-semibold text-slate-700">Project schools without a matching bidding lot ({{ number_format(count($projectSchoolsWithoutLot)) }})</summary>
+                <ul class="mt-3 max-h-60 space-y-1 overflow-y-auto text-slate-600">
+                    @foreach($projectSchoolsWithoutLot as $school)
+                        <li>{{ $school['school_id'] }} {{ $school['school_name'] }}</li>
+                    @endforeach
+                </ul>
+            </details>
+        @endif
         <div data-bidding-lots data-collection="lots" data-name-prefix="lots" class="space-y-4">
             @foreach($formLots as $index => $lot)
                 @continue(!is_array($lot))

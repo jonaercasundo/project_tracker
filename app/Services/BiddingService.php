@@ -347,15 +347,18 @@ class BiddingService
         $bidding->update(['calculated_total' => $this->calculatedTotal($bidding)]);
     }
 
-    /** @return array<int, array<string, mixed>> */
-    public function formLots(ProjectInformation $bidding): array
+    /** @return array{lots: list<array<string, mixed>>, projectSchoolsWithoutLot: list<array{school_id: string, school_name: string}>} */
+    public function formData(ProjectInformation $bidding): array
     {
         $bidding->load('lots.addresses.keystages.items', 'lots.legacyItems', 'lots.items');
         $assignedSchoolIdsByLot = $this->schools->idsByLot($bidding);
-        $schoolIds = $bidding->lots->flatMap(fn (ProjectLot $lot): array => array_merge(
-            $lot->school_ids ?? [],
-            $assignedSchoolIdsByLot[$lot->getKey()] ?? [],
-        ))->unique()->values()->all();
+        $projectSchools = $this->schools->projectSchoolIds($bidding);
+        $projectSchoolIdsByLot = $projectSchools['byLot'];
+        $schoolIds = $bidding->lots->flatMap(fn (ProjectLot $lot): array => $lot->school_ids ?? [])
+            ->merge(collect($assignedSchoolIdsByLot)->collapse())
+            ->merge(collect($projectSchoolIdsByLot)->collapse())
+            ->merge($projectSchools['withoutLot'])
+            ->unique()->values()->all();
         $schoolNamesById = [];
         if ($schoolIds !== [] && Schema::hasTable('school')) {
             foreach (array_chunk($schoolIds, 500) as $schoolIdChunk) {
@@ -363,19 +366,27 @@ class BiddingService
             }
         }
 
-        return $bidding->lots->map(function (ProjectLot $lot) use ($assignedSchoolIdsByLot, $schoolNamesById): array {
+        $lots = $bidding->lots->map(function (ProjectLot $lot) use ($assignedSchoolIdsByLot, $projectSchoolIdsByLot, $schoolNamesById): array {
             $lotTotal = BigDecimal::of('0');
             foreach ($lot->items as $item) {
                 $lotTotal = $lotTotal->plus($item->total_amount ?? '0');
             }
             $lot->setAttribute('calculated_item_total', self::amount($lotTotal));
             $row = Arr::only($lot->toArray(), ['id', 'lot_no', 'is_awarded', 'region_code', 'province_code', 'city_code', 'barangay_code']);
-            $schoolIds = array_values(array_unique(array_map('strval', array_merge($lot->school_ids ?? [], $assignedSchoolIdsByLot[$lot->getKey()] ?? []))));
-            $row['school_ids'] = implode("\n", $schoolIds);
+            $manualIds = array_map('strval', $lot->school_ids ?? []);
+            $packageIds = $assignedSchoolIdsByLot[$lot->getKey()] ?? [];
+            $projectIds = $projectSchoolIdsByLot[$lot->lot_no] ?? [];
+            $linkedSchoolSources = array_fill_keys($projectIds, 'Project') + array_fill_keys($packageIds, 'Package');
+            $row['school_ids'] = implode("\n", $manualIds);
             $row['school_rows'] = array_map(fn (string $schoolId): array => [
                 'school_id' => $schoolId,
                 'school_name' => $schoolNamesById[$schoolId] ?? '',
-            ], $schoolIds);
+            ], $manualIds);
+            $row['linked_school_rows'] = array_map(fn (string|int $schoolId, string $source): array => [
+                'school_id' => (string) $schoolId,
+                'school_name' => $schoolNamesById[$schoolId] ?? '',
+                'source' => $source,
+            ], array_keys($linkedSchoolSources), array_values($linkedSchoolSources));
             $row['country_code'] = 'PH';
             $row['legacy_country'] = $lot->country !== 'Philippines' ? $lot->country : null;
             $row['legacy_delivery_address'] = $lot->delivery_address;
@@ -390,5 +401,13 @@ class BiddingService
 
             return $row;
         })->all();
+
+        return [
+            'lots' => $lots,
+            'projectSchoolsWithoutLot' => array_map(fn (string $schoolId): array => [
+                'school_id' => $schoolId,
+                'school_name' => $schoolNamesById[$schoolId] ?? '',
+            ], $projectSchools['withoutLot']),
+        ];
     }
 }

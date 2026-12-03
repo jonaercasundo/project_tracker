@@ -4,9 +4,11 @@ namespace App\Services;
 
 use App\Models\BiddingKeyStage;
 use App\Models\BiddingPackage;
+use App\Models\Project;
 use App\Models\ProjectInformation;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +18,69 @@ use Illuminate\Validation\ValidationException;
 
 class BiddingSchoolService
 {
+    public function projectFor(ProjectInformation $bidding): ?Project
+    {
+        $project = $bidding->implementationProject()->first();
+        if ($project !== null || ! Schema::hasColumn('projects', 'project_information_id')) {
+            return $project;
+        }
+
+        // Older imports can share both identifiers without a stored relationship.
+        if (! ctype_digit((string) $bidding->project_id) || blank($bidding->reference_no)) {
+            return null;
+        }
+
+        $candidates = Project::query()->whereKey($bidding->project_id)
+            ->where('ref_no', $bidding->reference_no)->whereNull('project_information_id');
+        if (Schema::hasColumn('projects', 'company_id') && Schema::hasColumn('project_information', 'company_id')) {
+            $candidates->where('company_id', $bidding->company_id);
+        }
+
+        return $candidates->first();
+    }
+
+    public function biddingFor(Project $project): ?ProjectInformation
+    {
+        if (! Schema::hasTable('project_information')) {
+            return null;
+        }
+
+        $bidding = $project->bidding()->first();
+        if ($bidding !== null || $project->project_information_id !== null || blank($project->ref_no)) {
+            return $bidding;
+        }
+
+        $candidate = ProjectInformation::query()->where('project_id', (string) $project->getKey())
+            ->where('reference_no', $project->ref_no)->first();
+        if ($candidate === null || $this->projectFor($candidate)?->getKey() !== $project->getKey()) {
+            return null;
+        }
+
+        return $candidate;
+    }
+
+    /** @return array{byLot: array<array-key, list<string>>, withoutLot: list<string>} */
+    public function projectSchoolIds(ProjectInformation $bidding): array
+    {
+        $project = Schema::hasTable('projects') && Schema::hasColumn('deliveries', 'lot_id')
+            ? $this->projectFor($bidding) : null;
+        if ($project === null) {
+            return ['byLot' => [], 'withoutLot' => []];
+        }
+
+        $deliveries = DB::table('deliveries as d')
+            ->leftJoin('lot as l', fn ($join) => $join->on('l.lot_id', '=', 'd.lot_id')->on('l.project_id', '=', 'd.project_id'))
+            ->where('d.project_id', $project->getKey())
+            ->whereNotNull('d.school_id')->distinct()->get(['l.lot_name', 'd.school_id'])
+            ->groupBy('lot_name')->map(fn ($rows) => $rows->pluck('school_id')->map('strval')->all());
+
+        $byLot = $deliveries->only($bidding->lots->pluck('lot_no')->all());
+        $withoutLot = DB::table('school')->where('project_id', $project->getKey())->pluck('school_id')
+            ->map('strval')->merge($deliveries->collapse())->diff($byLot->collapse())->unique()->values()->all();
+
+        return ['byLot' => $byLot->all(), 'withoutLot' => $withoutLot];
+    }
+
     /** @param list<int> $lotIds */
     public function guardDeletion(array $lotIds): void
     {
@@ -123,19 +188,29 @@ class BiddingSchoolService
     /** @return array<int, list<string>> */
     public function idsByLot(?ProjectInformation $project): array
     {
-        if ($project === null || ! Schema::hasTable('bidding_school_assignments')) {
+        $assignments = $project === null ? null : $this->assignments($project);
+        if ($assignments === null) {
             return [];
         }
 
-        return DB::table('bidding_school_assignments as assignments')
-            ->join('bidding_packages as packages', 'packages.id', '=', 'assignments.package_id')
-            ->join('keystages as stages', 'stages.id', '=', 'packages.keystage_id')
-            ->where('stages.project_id', $project->getKey())
+        return $assignments
             ->orderBy('assignments.id')
             ->get(['stages.lot_id', 'assignments.school_id'])
             ->groupBy('lot_id')
             ->map(fn ($rows): array => $rows->pluck('school_id')->map(fn ($schoolId): string => (string) $schoolId)->unique()->values()->all())
             ->all();
+    }
+
+    public function assignments(ProjectInformation $bidding): ?Builder
+    {
+        if (! Schema::hasTable('bidding_school_assignments')) {
+            return null;
+        }
+
+        return DB::table('bidding_school_assignments as assignments')
+            ->join('bidding_packages as packages', 'packages.id', '=', 'assignments.package_id')
+            ->join('keystages as stages', 'stages.id', '=', 'packages.keystage_id')
+            ->where('stages.project_id', $bidding->getKey());
     }
 
     public function fingerprint(?ProjectInformation $project): string

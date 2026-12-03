@@ -155,7 +155,9 @@ it('stores and edits shared packages and calculates the selected quantity basis'
     $this->get(route('project.bidding.show', $project))
         ->assertDontSee('School assignments &amp; reusable packages')
         ->assertSee($schoolIds[0])
-        ->assertSee($schoolIds[1]);
+        ->assertSee($schoolIds[1])
+        ->assertSee('Lot 1')
+        ->assertSee('School Name');
     $this->get(route('project.bidding.edit', $project))
         ->assertSee('Manual bulk School IDs')
         ->assertDontSee('Configure package')

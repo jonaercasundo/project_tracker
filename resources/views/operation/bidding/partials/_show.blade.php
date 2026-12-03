@@ -25,10 +25,16 @@
         </form>
     @endif
     @forelse($project->lots as $lot)
-        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">{{ $lot->lot_no }}</h2>@if($lot->is_awarded)<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">Awarded</span>@endif</div>
+        <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3"><h2 class="text-sm font-semibold text-slate-900">Lot {{ $lot->lot_no }}</h2>@if($lot->is_awarded)<span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">Awarded</span>@endif</div>
             <div class="space-y-4 p-5"><p class="text-xs text-slate-500">{{ collect([$lot->country, $lot->region, $lot->province, $lot->city_municipality, $lot->barangay])->filter()->implode(' / ') ?: 'Location not provided' }}</p>
-                @php($displaySchoolIds = $lot->display_school_ids ?? $lot->school_ids ?? [])
-                @if(!empty($displaySchoolIds))<section class="space-y-2 rounded-lg border border-blue-100 bg-blue-50/50 p-4"><h3 class="text-xs font-semibold text-slate-800">School IDs</h3><p class="break-words text-sm text-slate-700">{{ implode(', ', $displaySchoolIds) }}</p></section>@endif
+                @php($displaySchoolRows = $lot->display_school_rows ?? array_map(fn (string $schoolId): array => ['school_id' => $schoolId, 'school_name' => ''], $lot->school_ids ?? []))
+                @if(!empty($displaySchoolRows))
+                    <section data-school-display-table data-lot-label="Lot {{ $lot->lot_no }}" class="space-y-3 rounded-lg border border-slate-200">
+                        <script type="application/json" data-school-display-rows>{!! json_encode($displaySchoolRows, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE) !!}</script>
+                        <div class="overflow-x-auto"><table class="w-full min-w-[520px] divide-y divide-slate-100 text-left text-sm"><thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500"><tr><th scope="col" class="px-4 py-3">Lot</th><th scope="col" class="px-4 py-3">School ID</th><th scope="col" class="px-4 py-3">School Name</th></tr></thead><tbody data-school-display-body class="divide-y divide-slate-100 bg-white">@foreach(array_slice($displaySchoolRows, 0, 5) as $schoolRow)<tr><td class="px-4 py-3">Lot {{ $lot->lot_no }}</td><td class="px-4 py-3 font-medium text-slate-800">{{ $schoolRow['school_id'] }}</td><td class="px-4 py-3 text-slate-600">{{ $schoolRow['school_name'] ?: 'Name not found in School Master' }}</td></tr>@endforeach</tbody></table></div>
+                        <div data-school-display-pagination @if(count($displaySchoolRows) <= 5) hidden @endif class="flex items-center justify-between gap-3 px-4 pb-3 text-xs text-slate-500"><span data-school-display-page>Showing 1–{{ min(5, count($displaySchoolRows)) }} of {{ count($displaySchoolRows) }}</span><div class="flex gap-2"><button type="button" data-school-display-action="prev" disabled class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Previous</button><button type="button" data-school-display-action="next" class="rounded-lg border border-slate-200 px-3 py-1.5 disabled:opacity-40">Next</button></div></div>
+                    </section>
+                @endif
                 @if($lot->delivery_address)<p class="rounded-lg bg-amber-50 p-3 text-xs text-amber-900">Existing lot delivery address: {{ $lot->delivery_address }}</p>@endif
                 @foreach($lot->addresses as $address)
                     <div class="space-y-3 rounded-lg border border-slate-200 border-l-4 border-l-blue-200 p-4"><h3 class="text-sm font-semibold text-slate-800">{{ $address->delivery_address ?? $address->delivery_address_otherInformation ?? 'Delivery address not provided' }}</h3>
@@ -36,7 +42,7 @@
                     </div>
                 @endforeach
                 @if($lot->legacyItems->isNotEmpty())<section class="space-y-2"><h3 class="text-xs font-semibold text-amber-800">Existing items without an address or key stage</h3>@include('operation.bidding.partials._show_items', ['displayItems' => $lot->legacyItems])</section>@endif
-                @if($lot->addresses->isEmpty() && $lot->legacyItems->isEmpty() && empty($displaySchoolIds))<p class="text-sm text-slate-500">No school IDs or items added.</p>@endif
+                @if($lot->addresses->isEmpty() && $lot->legacyItems->isEmpty() && empty($displaySchoolRows))<p class="text-sm text-slate-500">No school IDs or items added.</p>@endif
             </div>
         </section>
     @empty<p class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-500">No lots added.</p>@endforelse

@@ -118,8 +118,13 @@ class BiddingController extends Controller
                 array_column($lot['linked_school_rows'], 'school_id'),
             ))),
         ]);
+        $schoolRowsByLot = collect($biddingLots)->mapWithKeys(fn (array $lot): array => [
+            (int) $lot['id'] => collect(array_merge($lot['school_rows'], $lot['linked_school_rows']))
+                ->unique('school_id')->values()->all(),
+        ]);
         foreach ($bidding->lots as $lot) {
             $lot->setAttribute('display_school_ids', $schoolIdsByLot->get((int) $lot->getKey(), []));
+            $lot->setAttribute('display_school_rows', $schoolRowsByLot->get((int) $lot->getKey(), []));
         }
 
         return view($area.'.bidding.'.$page, [

@@ -655,6 +655,60 @@ function initializeBidding(form) {
 
 function initializeBiddingForms() {
     document.querySelectorAll('[data-bidding-form]').forEach(initializeBidding);
+    initializeSchoolDisplayTables();
+}
+
+function initializeSchoolDisplayTables() {
+    for (const table of document.querySelectorAll('[data-school-display-table]')) {
+        if (table.dataset.initialized) continue;
+        table.dataset.initialized = 'true';
+        let schools;
+        try {
+            schools = JSON.parse(table.querySelector('[data-school-display-rows]')?.textContent || '[]');
+        } catch {
+            schools = [];
+        }
+        let page = 1;
+        const pageSize = 5;
+        const body = table.querySelector('[data-school-display-body]');
+        const pagination = table.querySelector('[data-school-display-pagination]');
+        const pageLabel = table.querySelector('[data-school-display-page]');
+        const previous = table.querySelector('[data-school-display-action="prev"]');
+        const next = table.querySelector('[data-school-display-action="next"]');
+
+        const render = () => {
+            const pageCount = Math.max(1, Math.ceil(schools.length / pageSize));
+            page = Math.min(page, pageCount);
+            const visibleSchools = schools.slice((page - 1) * pageSize, page * pageSize);
+            body.replaceChildren();
+            for (const school of visibleSchools) {
+                const row = document.createElement('tr');
+                const lotCell = document.createElement('td');
+                lotCell.className = 'px-4 py-3';
+                lotCell.textContent = table.dataset.lotLabel;
+                const idCell = document.createElement('td');
+                idCell.className = 'px-4 py-3 font-medium text-slate-800';
+                idCell.textContent = school.school_id || '';
+                const nameCell = document.createElement('td');
+                nameCell.className = 'px-4 py-3 text-slate-600';
+                nameCell.textContent = school.school_name || 'Name not found in School Master';
+                row.append(lotCell, idCell, nameCell);
+                body.append(row);
+            }
+            pagination.hidden = schools.length <= pageSize;
+            pageLabel.textContent = schools.length ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, schools.length)} of ${schools.length}` : 'No schools assigned';
+            previous.disabled = page <= 1;
+            next.disabled = page >= pageCount;
+        };
+
+        table.addEventListener('click', event => {
+            const button = event.target.closest('[data-school-display-action]');
+            if (!button) return;
+            page += button.dataset.schoolDisplayAction === 'prev' ? -1 : 1;
+            render();
+        });
+        render();
+    }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initializeBiddingForms);
 else initializeBiddingForms();

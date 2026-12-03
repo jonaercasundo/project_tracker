@@ -15,6 +15,21 @@
 
                 @forelse($projects as $project)
 
+                @php
+                    $lotNumbers = $project->lots->pluck('lot_no')
+                        ->map(fn ($lotNumber) => preg_replace('/^Lot\s*/i', '', trim((string) $lotNumber)))
+                        ->values();
+                    $numericLotNumbers = $lotNumbers->every(fn ($lotNumber) => ctype_digit($lotNumber));
+                    if ($numericLotNumbers) {
+                        $lotNumbers = $lotNumbers->map(fn ($lotNumber) => (int) $lotNumber)->sort()->unique()->values();
+                    }
+                    $isLotSequence = $numericLotNumbers && $lotNumbers->count() > 1
+                        && $lotNumbers->last() - $lotNumbers->first() + 1 === $lotNumbers->count();
+                    $lotLabel = $isLotSequence
+                        ? 'Lot '.$lotNumbers->first().'–'.$lotNumbers->last()
+                        : ($lotNumbers->isNotEmpty() ? 'Lot '.$lotNumbers->implode(', ') : ($project->lot_no ? 'Lot '.$project->lot_no : 'No lots'));
+                @endphp
+
                 <tr class="hover:bg-slate-50/70 transition-colors">
 
                     <td colspan="2" class="px-5 py-5">
@@ -30,11 +45,7 @@
                                         {{ $project->project_id }}
                                     </span>
 
-                                    @forelse($project->lots as $lot)
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">Lot {{ $lot->lot_no }}</span>
-                                    @empty
-                                        <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">{{ $project->lot_no ? 'Lot '.$project->lot_no : 'No lots' }}</span>
-                                    @endforelse
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600">{{ $lotLabel }}</span>
 
                                     {{-- STATUS --}}
                                     @php

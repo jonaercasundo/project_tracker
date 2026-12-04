@@ -13,9 +13,11 @@
             'other_expenses' => 'Other Expenses',
         ];
         $isEditing = isset($plan);
+        $contractAmountIsLocked = isset($plan) && $plan->lot_group_key !== null;
+        $salesVatRate = (float) ($values['sales_vat_rate'] ?? '0.12');
         $inputFields = [
-            'contract_amount' => ['Confirmed / Estimated Contract Amount', 'money'],
-            'bid_discount' => ['Bid discount (fraction; 0.05 means 5%)', 'rate'],
+            'contract_amount' => ['Contract Amount (incl. VAT)', 'money'],
+            'bid_discount' => ['LCB Discount (fraction; 0.05 means 5%)', 'rate'],
             'abc' => ['Approved Budget for the Contract (ABC)', 'money'],
             'factory_cost' => ['Factory Cost (PHP)', 'money'],
             'pf1_rate' => ['PF1 rate', 'rate'],
@@ -39,7 +41,6 @@
             'income_tax_rate' => ['Income tax provision rate against net sales', 'rate'],
             'incentive_rate' => ['Incentive rate against net profit', 'rate'],
             'importation_vat_rate' => ['Importation VAT rate against factory cost', 'rate'],
-            'sales_vat_rate' => ['Output VAT rate included in contract amount', 'rate'],
         ];
         $assumptionFields = [
             'municipal_first_rate' => 'Municipal tax rate on first ₱400,000',
@@ -96,7 +97,7 @@
             [
                 'key' => 'tax',
                 'title' => 'Tax',
-                'input_keys' => ['tax_lawyer_rate', 'income_tax_rate', 'importation_vat_rate', 'sales_vat_rate'],
+                'input_keys' => ['tax_lawyer_rate', 'income_tax_rate', 'importation_vat_rate'],
                 'assumption_keys' => ['municipal_first_rate', 'municipal_excess_rate', 'rrdm_rate'],
             ],
             [
@@ -153,18 +154,44 @@
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5">
                     <h2 class="text-base font-semibold text-slate-950">Revenue and contract</h2>
-                    <p class="mt-1 text-sm text-slate-500">Contract values used to calculate the expense plan.</p>
+                    <p class="mt-1 text-sm text-slate-500">Enter the ABC and LCB discount to calculate contract amount, output VAT, and net sales.</p>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    @foreach (['contract_amount', 'bid_discount', 'abc'] as $key)
-                        @php($label = $inputFields[$key][0])
-                        @php($type = $inputFields[$key][1])
-                        <div>
-                            <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} @if($key !== 'bid_discount')<span class="text-rose-600">*</span>@endif</label>
-                            <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $type === 'rate' ? '0.000001' : '0.01' }}" min="0" @required($key !== 'bid_discount') value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
-                            @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="input-abc" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $inputFields['abc'][0] }} <span class="text-rose-600">*</span></label>
+                        <input id="input-abc" name="inputs[abc]" type="number" step="0.01" min="0" required value="{{ $values['abc'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                        @error('inputs.abc')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                    </div>
+                    <div>
+                        <label for="input-bid_discount" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $inputFields['bid_discount'][0] }}</label>
+                        <input id="input-bid_discount" name="inputs[bid_discount]" type="number" step="0.000001" min="0" max="1" value="{{ $values['bid_discount'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                        @error('inputs.bid_discount')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                    </div>
+                </div>
+                <div class="mt-5 overflow-hidden rounded-lg border border-slate-200">
+                    <dl class="divide-y divide-slate-200 text-sm">
+                        <div class="flex items-center justify-between gap-4 px-4 py-3"><dt class="text-slate-600">ABC (Approved Budget for the Contract)</dt><dd id="revenue-abc" class="font-medium tabular-nums text-slate-900">—</dd></div>
+                        <div class="flex items-center justify-between gap-4 px-4 py-3"><dt class="text-slate-600">Less: LCB Discount</dt><dd id="revenue-discount" class="font-medium tabular-nums text-slate-900">—</dd></div>
+                        <div class="flex items-center justify-between gap-4 bg-slate-50 px-4 py-3"><dt class="font-semibold text-slate-800">Contract Amount (incl. VAT)</dt><dd id="revenue-contract" class="font-semibold tabular-nums text-slate-950">—</dd></div>
+                        <div class="flex items-center justify-between gap-4 px-4 py-3"><dt class="text-slate-600">Less: Output VAT (<span id="revenue-vat-label">{{ number_format($salesVatRate * 100, 2) }}%</span>)</dt><dd id="revenue-vat" class="font-medium tabular-nums text-slate-900">—</dd></div>
+                        <div class="flex items-center justify-between gap-4 bg-emerald-50 px-4 py-3"><dt class="font-semibold text-emerald-900">NET SALES</dt><dd id="revenue-net-sales" class="font-semibold tabular-nums text-emerald-900">—</dd></div>
+                    </dl>
+                </div>
+                <input id="input-contract_amount" name="inputs[contract_amount]" type="hidden" value="{{ $values['contract_amount'] ?? '' }}">
+                @error('inputs.contract_amount')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">VAT is calculated from the VAT-inclusive contract amount.</p>
+                    <div>
+                        <button type="button" id="toggle-vat-settings" aria-expanded="false" aria-controls="vat-settings" class="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                            <svg aria-hidden="true" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path stroke-linecap="round" stroke-linejoin="round" d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3.1 1.3v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3.1-1.3l-.1.1a1.8 1.8 0 0 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-1.3-3.1h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 1.3-3.1l-.1-.1a1.8 1.8 0 0 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3.1-1.3v-.2a1.8 1.8 0 0 1 3.6 0v.2a1.8 1.8 0 0 0 3.1 1.3l.1-.1a1.8 1.8 0 0 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 1.3 3.1h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-1.3 3.1Z"/></svg>
+                            VAT settings
+                        </button>
+                        <div id="vat-settings" hidden class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 sm:w-64">
+                            <label for="sales-vat-percent" class="mb-1.5 block text-sm font-medium text-slate-700">VAT percentage</label>
+                            <div class="relative"><input id="sales-vat-percent" type="number" min="0" max="100" step="0.01" value="{{ number_format($salesVatRate * 100, 2, '.', '') }}" class="w-full rounded-lg border-slate-300 pr-8 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700"><span class="absolute inset-y-0 right-3 flex items-center text-sm text-slate-500">%</span></div>
                         </div>
-                    @endforeach
+                    </div>
+                    <input id="input-sales-vat-rate" name="inputs[sales_vat_rate]" type="hidden" value="{{ $salesVatRate }}">
                 </div>
             </section>
 
@@ -262,6 +289,41 @@
     </template>
     <script>
         (() => {
+            const abcInput = document.getElementById('input-abc');
+            const discountInput = document.getElementById('input-bid_discount');
+            const contractInput = document.getElementById('input-contract_amount');
+            const vatPercentInput = document.getElementById('sales-vat-percent');
+            const vatRateInput = document.getElementById('input-sales-vat-rate');
+            const contractLocked = @json($contractAmountIsLocked);
+            const formatMoney = (amount) => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2 }).format(amount);
+            const calculateRevenue = () => {
+                const abc = Number(abcInput.value) || 0;
+                const discountRate = Math.min(1, Math.max(0, Number(discountInput.value) || 0));
+                const vatRate = Math.max(0, Number(vatPercentInput.value) || 0) / 100;
+                const discount = abc * discountRate;
+                const contract = contractLocked ? (Number(contractInput.value) || 0) : Math.max(0, abc - discount);
+                const vat = contract - (contract / (1 + vatRate));
+
+                if (!contractLocked) {
+                    contractInput.value = contract.toFixed(2);
+                }
+                vatRateInput.value = vatRate.toFixed(6);
+                document.getElementById('revenue-abc').textContent = formatMoney(abc);
+                document.getElementById('revenue-discount').textContent = `−${formatMoney(discount)}`;
+                document.getElementById('revenue-contract').textContent = formatMoney(contract);
+                document.getElementById('revenue-vat-label').textContent = `${(vatRate * 100).toFixed(2)}%`;
+                document.getElementById('revenue-vat').textContent = `−${formatMoney(vat)}`;
+                document.getElementById('revenue-net-sales').textContent = formatMoney(contract - vat);
+            };
+            [abcInput, discountInput, vatPercentInput].forEach((input) => input.addEventListener('input', calculateRevenue));
+            const vatSettingsButton = document.getElementById('toggle-vat-settings');
+            const vatSettings = document.getElementById('vat-settings');
+            vatSettingsButton.addEventListener('click', () => {
+                vatSettings.hidden = !vatSettings.hidden;
+                vatSettingsButton.setAttribute('aria-expanded', String(!vatSettings.hidden));
+            });
+            calculateRevenue();
+
             const list = document.getElementById('cost-rows');
             const template = document.getElementById('cost-row-template');
             let nextIndex = list.querySelectorAll('[data-cost-row]').length;

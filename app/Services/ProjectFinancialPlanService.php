@@ -182,6 +182,10 @@ class ProjectFinancialPlanService
         $companyCode = $this->calculationCompanyCode($plan);
         $assumptions = array_replace($this->calculator->defaultAssumptions(), $data['assumptions'] ?? []);
         $additionalCosts = $data['cost_items'] ?? [];
+        foreach ($additionalCosts as &$cost) {
+            $cost['category'] ??= 'other_expenses';
+        }
+        unset($cost);
         $formulaManifest = $this->calculator->formulaManifest($companyCode);
         $results = $this->calculator->calculate($companyCode, $inputs, $assumptions, $additionalCosts);
         $factoryCostSnapshot = $this->factoryCostSnapshot($inputs, $data);

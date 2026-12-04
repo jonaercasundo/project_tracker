@@ -3,6 +3,15 @@
         $values = old('inputs', $inputValues ?? $defaultInputs);
         $rates = old('assumptions', $assumptionValues ?? $defaultAssumptions);
         $existingAdditionalCosts = old('cost_items', $additionalCostItems ?? []);
+        $expenseCategories = [
+            'factory_cost' => 'Factory Cost',
+            'shipping_cost' => 'Shipping Cost',
+            'warehouse_cost' => 'Warehouse Cost',
+            'pf_cost' => 'PF Cost',
+            'operational_expenses' => 'Operational Expenses',
+            'tax' => 'Tax',
+            'other_expenses' => 'Other Expenses',
+        ];
         $isEditing = isset($plan);
         $inputFields = [
             'contract_amount' => ['Confirmed / Estimated Contract Amount', 'money'],
@@ -55,28 +64,46 @@
         ];
         $financialFieldGroups = [
             [
-                'key' => 'revenue',
-                'title' => 'Revenue and contract',
-                'input_keys' => ['contract_amount', 'bid_discount', 'abc', 'sales_vat_rate'],
+                'key' => 'factory_cost',
+                'title' => 'Factory Cost',
+                'input_keys' => ['factory_cost'],
                 'assumption_keys' => [],
             ],
             [
-                'key' => 'product_delivery',
-                'title' => 'Product and delivery costs',
-                'input_keys' => ['factory_cost', 'shipping_containers', 'rate_per_container', 'logistics_rate', 'warehouse_area', 'warehouse_rent_per_sqm', 'warehouse_months', 'assembly_rate', 'importation_vat_rate'],
-                'assumption_keys' => ['marine_premium_rate', 'marine_dst_rate', 'marine_lgt_rate', 'fire_premium_rate', 'fire_dst_rate', 'fire_tax_rate', 'fire_lgt_rate', 'inland_premium_rate', 'inland_dst_rate', 'inland_lgt_rate'],
-            ],
-            [
-                'key' => 'other_project',
-                'title' => 'Other project costs',
-                'input_keys' => ['pf1_rate', 'pf2_rate', 'pf3_rate', 'll_commission_rate', 'interest_dst_rate', 'other_expenses_rate', 'manpower_rate', 'rd_rate', 'facilitation_rate', 'tax_lawyer_rate'],
-                'assumption_keys' => ['municipal_first_rate', 'municipal_excess_rate', 'rrdm_rate', 'bondable_rate', 'bond_premium_rate', 'bond_dst_rate', 'bond_lgt_rate', 'bond_notarial_fee', 'bond_service_fee'],
-            ],
-            [
-                'key' => 'operating_tax',
-                'title' => 'Operating and tax costs',
-                'input_keys' => ['opex_rate', 'income_tax_rate', 'incentive_rate'],
+                'key' => 'shipping_cost',
+                'title' => 'Shipping Cost',
+                'input_keys' => ['shipping_containers', 'rate_per_container', 'logistics_rate'],
                 'assumption_keys' => [],
+            ],
+            [
+                'key' => 'warehouse_cost',
+                'title' => 'Warehouse Cost',
+                'input_keys' => ['warehouse_area', 'warehouse_rent_per_sqm', 'warehouse_months'],
+                'assumption_keys' => [],
+            ],
+            [
+                'key' => 'pf_cost',
+                'title' => 'PF Cost',
+                'input_keys' => ['pf1_rate', 'pf2_rate', 'pf3_rate', 'll_commission_rate', 'interest_dst_rate'],
+                'assumption_keys' => [],
+            ],
+            [
+                'key' => 'operational_expenses',
+                'title' => 'Operational Expenses',
+                'input_keys' => ['manpower_rate', 'assembly_rate', 'rd_rate', 'facilitation_rate', 'opex_rate'],
+                'assumption_keys' => [],
+            ],
+            [
+                'key' => 'tax',
+                'title' => 'Tax',
+                'input_keys' => ['tax_lawyer_rate', 'income_tax_rate', 'importation_vat_rate', 'sales_vat_rate'],
+                'assumption_keys' => ['municipal_first_rate', 'municipal_excess_rate', 'rrdm_rate'],
+            ],
+            [
+                'key' => 'other_expenses',
+                'title' => 'Other Expenses',
+                'input_keys' => ['other_expenses_rate', 'incentive_rate'],
+                'assumption_keys' => ['bondable_rate', 'bond_premium_rate', 'bond_dst_rate', 'bond_lgt_rate', 'bond_notarial_fee', 'bond_service_fee', 'marine_premium_rate', 'marine_dst_rate', 'marine_lgt_rate', 'fire_premium_rate', 'fire_dst_rate', 'fire_tax_rate', 'fire_lgt_rate', 'inland_premium_rate', 'inland_dst_rate', 'inland_lgt_rate'],
             ],
         ];
     @endphp
@@ -125,6 +152,24 @@
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5">
+                    <h2 class="text-base font-semibold text-slate-950">Revenue and contract</h2>
+                    <p class="mt-1 text-sm text-slate-500">Contract values used to calculate the expense plan.</p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach (['contract_amount', 'bid_discount', 'abc'] as $key)
+                        @php($label = $inputFields[$key][0])
+                        @php($type = $inputFields[$key][1])
+                        <div>
+                            <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} @if($key !== 'bid_discount')<span class="text-rose-600">*</span>@endif</label>
+                            <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $type === 'rate' ? '0.000001' : '0.01' }}" min="0" @required($key !== 'bid_discount') value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                            @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <div class="mb-5">
                     <h2 class="text-base font-semibold text-slate-950">PPL financial inputs</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the project-specific values from its PPL form. Rates are fractions (0.05 means 5%). Use 0 only when Finance confirms an item does not apply; project-specific rates are not prefilled.</p>
                 </div>
@@ -153,7 +198,7 @@
                                     </div>
                                 @endforeach
 
-                                @if ($group['key'] === 'product_delivery' && $factoryCosts->isNotEmpty())
+                                @if ($group['key'] === 'factory_cost' && $factoryCosts->isNotEmpty())
                                     <div class="sm:col-span-2 lg:col-span-3">
                                         <label for="factory_cost_id" class="mb-1.5 block text-sm font-medium text-slate-700">Factory cost source snapshot (MI)</label>
                                         <select id="factory_cost_id" name="inputs[factory_cost_id]" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
@@ -174,13 +219,18 @@
                 <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div>
                         <h2 class="text-base font-semibold text-slate-950">Additional cost details</h2>
-                        <p class="mt-1 text-sm text-slate-500">Record detailed items and source references without changing the workbook category formulas.</p>
+                        <p class="mt-1 text-sm text-slate-500">Assign each detailed item to one of the seven expense groups. These details do not change the workbook formulas.</p>
                     </div>
                     <button type="button" id="add-cost-row" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Add cost item</button>
                 </div>
                 <div id="cost-rows" class="space-y-3">
                     @foreach ($existingAdditionalCosts as $index => $cost)
-                        <div class="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]" data-cost-row>
+                        <div class="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto]" data-cost-row>
+                            <select name="cost_items[{{ $index }}][category]" aria-label="Expense group" class="rounded-lg border-slate-300 text-sm shadow-sm">
+                                @foreach ($expenseCategories as $category => $categoryLabel)
+                                    <option value="{{ $category }}" @selected(($cost['category'] ?? 'other_expenses') === $category)>{{ $categoryLabel }}</option>
+                                @endforeach
+                            </select>
                             <input name="cost_items[{{ $index }}][label]" value="{{ $cost['label'] ?? '' }}" placeholder="Cost item" aria-label="Cost item" class="rounded-lg border-slate-300 text-sm shadow-sm">
                             <input name="cost_items[{{ $index }}][amount]" value="{{ $cost['amount'] ?? '' }}" type="number" step="0.01" min="0" placeholder="Amount (PHP)" aria-label="Amount (PHP)" class="rounded-lg border-slate-300 text-sm tabular-nums shadow-sm">
                             <input name="cost_items[{{ $index }}][source_reference]" value="{{ $cost['source_reference'] ?? '' }}" placeholder="Source / reference" aria-label="Source / reference" class="rounded-lg border-slate-300 text-sm shadow-sm">
@@ -198,7 +248,12 @@
     </div>
 
     <template id="cost-row-template">
-        <div class="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1.4fr_1fr_1fr_auto]" data-cost-row>
+        <div class="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto]" data-cost-row>
+            <select data-name="category" aria-label="Expense group" class="rounded-lg border-slate-300 text-sm shadow-sm">
+                @foreach ($expenseCategories as $category => $categoryLabel)
+                    <option value="{{ $category }}" @selected($category === 'other_expenses')>{{ $categoryLabel }}</option>
+                @endforeach
+            </select>
             <input data-name="label" placeholder="Cost item" aria-label="Cost item" class="rounded-lg border-slate-300 text-sm shadow-sm">
             <input data-name="amount" type="number" step="0.01" min="0" placeholder="Amount (PHP)" aria-label="Amount (PHP)" class="rounded-lg border-slate-300 text-sm tabular-nums shadow-sm">
             <input data-name="source_reference" placeholder="Source / reference" aria-label="Source / reference" class="rounded-lg border-slate-300 text-sm shadow-sm">

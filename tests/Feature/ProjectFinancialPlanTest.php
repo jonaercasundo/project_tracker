@@ -161,6 +161,7 @@ it('uses the workbook bases for every PPL expense and profitability measure', fu
 it('creates a company-scoped standalone draft with saved inputs formulas and source categories', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $payload = financialPlanPayload(['cost_items' => [[
+        'category' => 'shipping_cost',
         'label' => 'Courier and document notarization',
         'amount' => '1250.00',
         'source_reference' => 'Supplier quotation Q-24',
@@ -174,9 +175,42 @@ it('creates a company-scoped standalone draft with saved inputs formulas and sou
     expect($plan->company_id)->toBe(auth()->user()->currentCompany()->company_id)
         ->and($plan->status)->toBe('draft')
         ->and($version->version_number)->toBe(1)
+        ->and($version->input_data['additional_cost_items'][0]['category'])->toBe('shipping_cost')
         ->and($version->input_data['additional_cost_items'][0]['source_reference'])->toBe('Supplier quotation Q-24')
         ->and($version->calculation_results['net_sales'])->toBe('100000.00')
         ->and($version->costItems()->where('category', 'additional_cost')->value('source_reference'))->toBe('Supplier quotation Q-24');
+});
+
+it('rejects custom costs assigned outside the seven expense groups', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['cost_items' => [[
+        'category' => 'unmapped_cost',
+        'label' => 'Unmapped expense',
+        'amount' => '100.00',
+    ]]]);
+
+    $this->post(route('finance.plans.store'), $payload)
+        ->assertSessionHasErrors(['cost_items.0.category']);
+
+    expect(ProjectFinancialPlan::query()->count())->toBe(0);
+});
+
+it('renders the requested seven expense groups on the financial plan form', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+
+    $response = $this->get(route('finance.plans.create'));
+
+    foreach ([
+        'Factory Cost',
+        'Shipping Cost',
+        'Warehouse Cost',
+        'PF Cost',
+        'Operational Expenses',
+        'Tax',
+        'Other Expenses',
+    ] as $expenseGroup) {
+        $response->assertSee($expenseGroup);
+    }
 });
 
 it('requires explicit project-specific financial rates instead of assuming missing values are zero', function () {

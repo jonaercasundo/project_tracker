@@ -80,6 +80,7 @@ abstract class ProjectFinancialPlanRequest extends FormRequest
             'assumptions.inland_dst_rate' => ['nullable', 'numeric', 'between:0,1'],
             'assumptions.inland_lgt_rate' => ['nullable', 'numeric', 'between:0,1'],
             'cost_items' => ['nullable', 'array', 'max:100'],
+            'cost_items.*.category' => ['nullable', 'string', 'in:factory_cost,shipping_cost,warehouse_cost,pf_cost,operational_expenses,tax,other_expenses'],
             'cost_items.*.label' => ['required_with:cost_items', 'string', 'max:255'],
             'cost_items.*.amount' => ['required_with:cost_items', 'numeric', 'min:0', 'max:9999999999999.99'],
             'cost_items.*.source_type' => ['nullable', 'string', 'max:80'],

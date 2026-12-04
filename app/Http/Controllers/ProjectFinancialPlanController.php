@@ -284,7 +284,7 @@ class ProjectFinancialPlanController extends Controller
 
     public function edit(ProjectFinancialPlan $financialPlan): View
     {
-        $plan = $this->scopedPlan($financialPlan)->load(['latestVersion', 'project', 'bidding', 'lot']);
+        $plan = $this->scopedPlan($financialPlan)->load(['latestVersion', 'project', 'bidding.lots', 'lot', 'pplForm']);
         $data = $this->formData();
         $data['plan'] = $plan;
         $data['version'] = $plan->latestVersion;
@@ -295,6 +295,113 @@ class ProjectFinancialPlanController extends Controller
         );
         $data['assumptionValues'] = $plan->latestVersion?->assumptions_snapshot['rates'] ?? $data['defaultAssumptions'];
         $data['additionalCostItems'] = $plan->latestVersion?->input_data['additional_cost_items'] ?? [];
+
+        $lotNumbers = collect($plan->latestVersion?->input_data['linked_award']['lot_numbers'] ?? explode('|', (string) $plan->lot_group_key))
+            ->map(fn ($number): string => trim((string) $number))
+            ->filter()
+            ->values();
+        $projectCodes = collect([$plan->project?->project_code, $plan->bidding?->project_code, $plan->pplForm?->project_code])
+            ->filter(fn ($value): bool => is_string($value) && trim($value) !== '')
+            ->map(fn (string $value): string => trim($value))
+            ->unique()
+            ->values();
+        $projectTitles = collect([$plan->project?->project_name, $plan->bidding?->project_name, $plan->pplForm?->project_title])
+            ->filter(fn ($value): bool => is_string($value) && trim($value) !== '')
+            ->map(fn (string $value): string => trim($value))
+            ->unique()
+            ->values();
+        $lotForms = collect();
+        if ($plan->lot_group_key !== null && $lotNumbers->isNotEmpty() && ($projectCodes->isNotEmpty() || $projectTitles->isNotEmpty())) {
+            $lotFormQuery = PplForm::query()->whereIn('lot_number', $lotNumbers);
+            if (Schema::hasColumn('ppl_forms', 'company_id')) {
+                $companyId = $this->currentCompanyId();
+                $lotFormQuery->where(fn (Builder $query) => $query->whereNull('company_id')->orWhere('company_id', $companyId));
+            }
+            $lotFormQuery->where(function (Builder $query) use ($projectCodes, $projectTitles): void {
+                if ($projectCodes->isNotEmpty()) {
+                    $query->whereIn('project_code', $projectCodes);
+                }
+                if ($projectTitles->isNotEmpty()) {
+                    $method = $projectCodes->isNotEmpty() ? 'orWhereIn' : 'whereIn';
+                    $query->{$method}('project_title', $projectTitles);
+                }
+            });
+            $lotForms = $lotFormQuery->with(['financialPlans' => fn ($plans) => $plans
+                ->where('company_id', $this->currentCompanyId())
+                ->with('latestVersion')])->get();
+        }
+
+        $parentInputs = $data['inputValues'];
+        $parentResults = $plan->latestVersion?->calculation_results ?? [];
+        $parentAbc = (float) ($parentInputs['abc'] ?? 0);
+        $parentContract = (float) ($parentInputs['contract_amount'] ?? 0);
+        $parentDiscountRate = (float) ($parentInputs['bid_discount'] ?? 0);
+        $parentVatRate = (float) ($parentInputs['sales_vat_rate'] ?? '0.12');
+        $parentNetSales = is_numeric($parentResults['net_sales'] ?? null)
+            ? (float) $parentResults['net_sales']
+            : ($parentContract / (1 + $parentVatRate));
+        $contractLotReports = collect();
+        foreach ($lotNumbers as $lotNumber) {
+            $form = $lotForms->first(fn (PplForm $candidate): bool => (string) $candidate->lot_number === $lotNumber);
+            $sourcePlan = $form?->financialPlans->count() === 1 ? $form->financialPlans->first() : null;
+            $sourceVersion = $sourcePlan?->latestVersion;
+            $sourceInputs = $sourceVersion?->input_data['inputs'] ?? [];
+            $sourceResults = $sourceVersion?->calculation_results ?? [];
+            $abc = is_numeric($sourceInputs['abc'] ?? null) ? (float) $sourceInputs['abc'] : (float) ($form?->abc ?? 0);
+            $discountRate = is_numeric($sourceInputs['bid_discount'] ?? null)
+                ? (float) $sourceInputs['bid_discount']
+                : (float) ($form?->lcb_abc ?? 0);
+            $contract = is_numeric($sourceResults['contract_amount'] ?? null)
+                ? (float) $sourceResults['contract_amount']
+                : round($abc * (1 - $discountRate), 2);
+            $vatRate = is_numeric($sourceInputs['sales_vat_rate'] ?? null) ? (float) $sourceInputs['sales_vat_rate'] : $parentVatRate;
+            $netSales = is_numeric($sourceResults['net_sales'] ?? null)
+                ? (float) $sourceResults['net_sales']
+                : ($contract / (1 + $vatRate));
+
+            $contractLotReports->push([
+                'lot_number' => $lotNumber,
+                'has_source' => $form !== null && (is_numeric($form->abc) || is_numeric($sourceInputs['abc'] ?? null)),
+                'project_code' => $form?->project_code,
+                'project_title' => $form?->project_title,
+                'project_id_no' => $form?->project_id_no,
+                'region' => $form?->region ?? $plan->bidding?->lots->firstWhere('lot_no', $lotNumber)?->region ?? '',
+                'abc' => $abc,
+                'discount_rate' => $discountRate,
+                'discount_amount' => round($abc * $discountRate, 2),
+                'contract_amount' => $contract,
+                'vat_rate' => $vatRate,
+                'output_vat' => $contract - $netSales,
+                'net_sales' => $netSales,
+            ]);
+        }
+        $contractRevenueTotal = [
+            'abc' => $parentAbc,
+            'discount_rate' => $parentDiscountRate,
+            'discount_amount' => $parentDiscountRate > 0 ? round($parentAbc * $parentDiscountRate, 2) : max(0, $parentAbc - $parentContract),
+            'contract_amount' => $parentContract,
+            'vat_rate' => $parentVatRate,
+            'output_vat' => $parentContract - $parentNetSales,
+            'net_sales' => $parentNetSales,
+        ];
+        if ($contractLotReports->isNotEmpty() && $contractLotReports->every(fn (array $lotReport): bool => $lotReport['has_source'])) {
+            $contractRevenueTotal = [
+                'abc' => $contractLotReports->sum('abc'),
+                'discount_rate' => $contractLotReports->sum('abc') > 0
+                    ? $contractLotReports->sum('discount_amount') / $contractLotReports->sum('abc')
+                    : 0,
+                'discount_amount' => $contractLotReports->sum('discount_amount'),
+                'contract_amount' => $contractLotReports->sum('contract_amount'),
+                'vat_rate' => $contractLotReports->sum('net_sales') > 0
+                    ? ($contractLotReports->sum('contract_amount') / $contractLotReports->sum('net_sales')) - 1
+                    : $parentVatRate,
+                'output_vat' => $contractLotReports->sum('output_vat'),
+                'net_sales' => $contractLotReports->sum('net_sales'),
+            ];
+        }
+        $data['contractLotReports'] = $contractLotReports;
+        $data['contractRevenueTotal'] = $contractRevenueTotal;
+        $data['useLotRevenueTotal'] = $contractLotReports->isNotEmpty() && $contractLotReports->every(fn (array $lotReport): bool => $lotReport['has_source']);
 
         return view('finance.project-financial-plans.form', $data);
     }

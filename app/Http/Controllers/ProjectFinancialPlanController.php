@@ -295,7 +295,6 @@ class ProjectFinancialPlanController extends Controller
         );
         $data['assumptionValues'] = $plan->latestVersion?->assumptions_snapshot['rates'] ?? $data['defaultAssumptions'];
         $data['additionalCostItems'] = $plan->latestVersion?->input_data['additional_cost_items'] ?? [];
-        $data['actualInputValues'] = $plan->latestVersion?->input_data['actual_inputs'] ?? [];
 
         return view('finance.project-financial-plans.form', $data);
     }

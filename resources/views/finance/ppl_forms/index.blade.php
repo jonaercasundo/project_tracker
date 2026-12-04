@@ -36,8 +36,11 @@
                 <label class="text-xs font-semibold text-slate-700">Project year
                     <select name="year" class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"><option value="">All years</option>@foreach ($years as $year)<option value="{{ $year }}" @selected((string) ($filters['year'] ?? '') === (string) $year)>{{ $year }}</option>@endforeach</select>
                 </label>
+                <label class="text-xs font-semibold text-slate-700">Report by
+                    <select id="display-basis" name="display_basis" class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"><option value="per_lot" @selected(($filters['display_basis'] ?? 'per_lot') === 'per_lot')>Per lot</option><option value="per_contract" @selected(($filters['display_basis'] ?? '') === 'per_contract')>Per contract (all lots)</option></select>
+                </label>
                 <label class="text-xs font-semibold text-slate-700">Lot number
-                    <select name="lot" class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"><option value="">All lots</option>@foreach ($lots as $lot)<option value="{{ $lot }}" @selected(($filters['lot'] ?? '') === $lot)>{{ $lot }}</option>@endforeach</select>
+                    <select id="lot-filter" name="lot" @disabled(($filters['display_basis'] ?? 'per_lot') === 'per_contract') class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"><option value="">All lots</option>@foreach ($lots as $lot)<option value="{{ $lot }}" @selected(($filters['lot'] ?? '') === $lot)>{{ $lot }}</option>@endforeach</select>
                 </label>
                 <label class="text-xs font-semibold text-slate-700">Project link
                     <select name="linkage" class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-blue-500 focus:ring-blue-500"><option value="">All records</option><option value="linked" @selected(($filters['linkage'] ?? '') === 'linked')>Verified linked project</option><option value="unlinked" @selected(($filters['linkage'] ?? '') === 'unlinked')>Unlinked / needs review</option></select>
@@ -81,7 +84,7 @@
             <div class="flex flex-wrap items-center gap-2" aria-label="Active filters">
                 <span class="text-xs font-bold uppercase tracking-wide text-slate-500">Active filters</span>
                 @foreach ($filters as $key => $value)
-                    @if ($value !== null && $value !== '' && ! in_array($key, ['sort_by', 'sort_order', 'per_page'], true))
+                    @if ($value !== null && $value !== '' && ! in_array($key, ['sort_by', 'sort_order', 'per_page', 'display_basis'], true))
                         <span class="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-800">{{ str_replace('_', ' ', ucfirst($key)) }}: {{ $value }}</span>
                     @endif
                 @endforeach
@@ -91,13 +94,33 @@
         @if ($financialSummary)
             <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-label="Filtered financial totals">
                 <div class="flex flex-wrap items-start justify-between gap-3">
-                    <div><h2 class="text-sm font-bold text-slate-900">Filtered lot totals</h2><p class="text-xs text-slate-600">Historical PPL Form ABC: <strong>&#8369;{{ number_format((float) $financialSummary['form_abc'], 2) }}</strong>. The amounts below use the latest saved version of one active MMC plan per matching form, across all filtered pages.</p></div>
+                    <div><h2 class="text-sm font-bold text-slate-900">{{ ($filters['display_basis'] ?? 'per_lot') === 'per_contract' ? 'Contract total · all lots' : 'Filtered lot totals' }}</h2><p class="text-xs text-slate-600">{{ ($filters['display_basis'] ?? 'per_lot') === 'per_contract' ? 'All lots in the filtered contract are included.' : 'Historical PPL Form ABC: ' }}@if (($filters['display_basis'] ?? 'per_lot') === 'per_lot')<strong>&#8369;{{ number_format((float) $financialSummary['form_abc'], 2) }}</strong>. @endifThe amounts below use the latest saved version of one active MMC plan per matching form, across all matching pages.</p></div>
                     <p class="text-xs font-semibold text-slate-700">{{ number_format($financialSummary['plan_count']) }} versioned plans included @if ($financialSummary['ambiguous_count']) &middot; {{ number_format($financialSummary['ambiguous_count']) }} forms with multiple or incomplete plans excluded @endif</p>
                 </div>
                 <div class="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
                     @foreach (['abc' => 'ABC', 'contract_amount' => 'Contract', 'net_sales' => 'Net sales', 'factory_cost' => 'Factory cost', 'pf1' => 'PF1', 'pf2' => 'PF2', 'pf3' => 'PF3', 'interest_dst_working_capital' => 'Interest / DST', 'total_cost_of_sales' => 'Total cost', 'gross_profit' => 'Gross profit', 'opex' => 'OPEX', 'net_profit_before_tax' => 'Before tax', 'income_tax_provision' => 'Income tax', 'net_profit_after_tax' => 'After tax', 'ppl' => 'PPL', 'working_capital_needed' => 'Working capital'] as $key => $label)
                         <div class="rounded-xl bg-slate-50 px-3 py-2"><p class="text-[10px] font-semibold uppercase tracking-wide text-slate-500">{{ $label }}</p><p class="mt-1 text-sm font-bold tabular-nums {{ (float) $financialSummary['amounts'][$key] < 0 ? 'text-rose-800' : 'text-slate-900' }}">&#8369;{{ number_format((float) $financialSummary['amounts'][$key], 2) }}</p></div>
                     @endforeach
+                </div>
+                @php
+                    $bridgeAbc = (float) $financialSummary['amounts']['abc'];
+                    $bridgeContract = (float) $financialSummary['amounts']['contract_amount'];
+                    $bridgeNetSales = (float) $financialSummary['amounts']['net_sales'];
+                    $outputVatRate = $bridgeNetSales > 0 ? ($bridgeContract / $bridgeNetSales - 1) * 100 : 0;
+                    $revenueBridge = [
+                        ['ABC (Approved Budget for the Contract)', $bridgeAbc],
+                        ['Less: LCB Discount', max(0, $bridgeAbc - $bridgeContract)],
+                        ['Contract Amount (incl. VAT)', $bridgeContract],
+                        ['Less: Output VAT ('.number_format($outputVatRate, 2).'%)', max(0, $bridgeContract - $bridgeNetSales)],
+                        ['NET SALES', $bridgeNetSales],
+                    ];
+                @endphp
+                <div class="mt-4 overflow-hidden rounded-xl border border-slate-200">
+                    <dl class="divide-y divide-slate-200 text-sm">
+                        @foreach ($revenueBridge as [$label, $amount])
+                            <div class="flex items-center justify-between gap-4 px-4 py-2.5 {{ $label === 'NET SALES' ? 'bg-emerald-50 font-bold text-emerald-900' : ($label === 'Contract Amount (incl. VAT)' ? 'bg-slate-50 font-semibold text-slate-900' : 'text-slate-700') }}"><dt>{{ $label }}</dt><dd class="tabular-nums">&#8369;{{ number_format($amount, 2) }}</dd></div>
+                        @endforeach
+                    </dl>
                 </div>
                 <p class="mt-3 text-xs text-slate-600">Gross margin: <strong>{{ $financialSummary['gpm'] === null ? 'N/A' : number_format((float) $financialSummary['gpm'] * 100, 2).'%' }}</strong> &middot; Net margin: <strong>{{ $financialSummary['npm'] === null ? 'N/A' : number_format((float) $financialSummary['npm'] * 100, 2).'%' }}</strong>. Margins use summed profit divided by summed net sales; rates are never summed.</p>
             </section>
@@ -173,4 +196,19 @@
             </div>
         </div>
     </div>
+    <script>
+        (() => {
+            const basis = document.getElementById('display-basis');
+            const lot = document.getElementById('lot-filter');
+            const updateLotFilter = () => {
+                const contractView = basis.value === 'per_contract';
+                lot.disabled = contractView;
+                if (contractView) {
+                    lot.value = '';
+                }
+            };
+            basis.addEventListener('change', updateLotFilter);
+            updateLotFilter();
+        })();
+    </script>
 </x-finance_app-layout>

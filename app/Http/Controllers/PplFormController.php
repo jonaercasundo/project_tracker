@@ -48,6 +48,7 @@ class PplFormController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in([...array_keys(config('project_lifecycle.project_status_mapping')), 'Unlinked'])],
             'year' => ['nullable', 'integer', 'between:1901,2155'],
+            'display_basis' => ['nullable', Rule::in(['per_lot', 'per_contract'])],
             'lot' => ['nullable', 'string', 'max:255'],
             'linkage' => ['nullable', Rule::in(['linked', 'unlinked'])],
             'bidding_id' => ['nullable', 'integer', Rule::when($hasSourceLinks, ['exists:project_information,id'])],
@@ -105,7 +106,10 @@ class PplFormController extends Controller
         if (isset($filters['year']) && Schema::hasColumn('ppl_forms', 'year_of_revenue_recognition')) {
             $query->where('year_of_revenue_recognition', $filters['year']);
         }
-        if (isset($filters['lot'])) {
+        $filters['display_basis'] ??= 'per_lot';
+        if ($filters['display_basis'] === 'per_contract') {
+            unset($filters['lot']);
+        } elseif (isset($filters['lot'])) {
             $query->where('lot_number', $filters['lot']);
         }
         if (isset($filters['linkage']) && $hasSourceLinks) {
@@ -218,7 +222,7 @@ class PplFormController extends Controller
             'hasFinancialPlans' => $hasFinancialPlans,
             'financialSchemaIncomplete' => Schema::hasTable('project_financial_plans') && ! $hasFinancialPlans,
             'financialSummary' => $summary,
-            'activeFilterCount' => count(array_filter($filters, fn ($value, $key): bool => ! in_array($key, ['sort_by', 'sort_order', 'per_page'], true) && $value !== null && $value !== '', ARRAY_FILTER_USE_BOTH)),
+            'activeFilterCount' => count(array_filter($filters, fn ($value, $key): bool => ! in_array($key, ['sort_by', 'sort_order', 'per_page', 'display_basis'], true) && $value !== null && $value !== '', ARRAY_FILTER_USE_BOTH)),
         ]);
     }
 

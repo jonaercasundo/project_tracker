@@ -15,15 +15,15 @@
             'pf3_rate' => ['PF3 rate', 'rate'],
             'll_commission_rate' => ['LL commission rate', 'rate'],
             'interest_dst_rate' => ['Working capital interest & DST rate', 'rate'],
-            'shipping_containers' => ['Shipping container count', 'whole'],
-            'rate_per_container' => ['Rate per container (PHP)', 'money'],
-            'logistics_rate' => ['Logistics rate against ABC', 'rate'],
-            'warehouse_area' => ['Warehouse area (sqm)', 'number'],
-            'warehouse_rent_per_sqm' => ['Monthly rent per sqm (PHP)', 'money'],
-            'warehouse_months' => ['Warehouse rental months', 'whole'],
+            'shipping_containers' => ['Shipping / Brokerage container count', 'whole'],
+            'rate_per_container' => ['Shipping / Brokerage rate per container (PHP)', 'money'],
+            'logistics_rate' => ['Logistics (Door to Door) rate against ABC', 'rate'],
+            'warehouse_area' => ['Warehouse Rental area (sqm)', 'number'],
+            'warehouse_rent_per_sqm' => ['Warehouse Rental monthly rent per sqm (PHP)', 'money'],
+            'warehouse_months' => ['Warehouse Rental months', 'whole'],
             'other_expenses_rate' => ['Other expenses rate against contract', 'rate'],
             'manpower_rate' => ['Manpower rate against ABC', 'rate'],
-            'assembly_rate' => ['Assembly / service center rate against ABC', 'rate'],
+            'assembly_rate' => ['Assembly / Service Center rate against ABC', 'rate'],
             'rd_rate' => ['R&D rate against ABC', 'rate'],
             'facilitation_rate' => ['Facilitation rate against ABC', 'rate'],
             'tax_lawyer_rate' => ['Tax lawyer allowance rate against net sales', 'rate'],
@@ -53,6 +53,32 @@
             'inland_premium_rate' => 'Inland marine premium rate',
             'inland_dst_rate' => 'Inland marine DST rate',
             'inland_lgt_rate' => 'Inland marine local government tax rate',
+        ];
+        $financialFieldGroups = [
+            [
+                'key' => 'revenue',
+                'title' => 'Revenue and contract',
+                'input_keys' => ['contract_amount', 'bid_discount', 'abc', 'sales_vat_rate'],
+                'assumption_keys' => [],
+            ],
+            [
+                'key' => 'product_delivery',
+                'title' => 'Product and delivery costs',
+                'input_keys' => ['factory_cost', 'shipping_containers', 'rate_per_container', 'logistics_rate', 'warehouse_area', 'warehouse_rent_per_sqm', 'warehouse_months', 'assembly_rate', 'importation_vat_rate'],
+                'assumption_keys' => ['marine_premium_rate', 'marine_dst_rate', 'marine_lgt_rate', 'fire_premium_rate', 'fire_dst_rate', 'fire_tax_rate', 'fire_lgt_rate', 'inland_premium_rate', 'inland_dst_rate', 'inland_lgt_rate'],
+            ],
+            [
+                'key' => 'other_project',
+                'title' => 'Other project costs',
+                'input_keys' => ['pf1_rate', 'pf2_rate', 'pf3_rate', 'll_commission_rate', 'interest_dst_rate', 'other_expenses_rate', 'manpower_rate', 'rd_rate', 'facilitation_rate', 'tax_lawyer_rate'],
+                'assumption_keys' => ['municipal_first_rate', 'municipal_excess_rate', 'rrdm_rate', 'bondable_rate', 'bond_premium_rate', 'bond_dst_rate', 'bond_lgt_rate', 'bond_notarial_fee', 'bond_service_fee'],
+            ],
+            [
+                'key' => 'operating_tax',
+                'title' => 'Operating and tax costs',
+                'input_keys' => ['opex_rate', 'income_tax_rate', 'incentive_rate'],
+                'assumption_keys' => [],
+            ],
         ];
     @endphp
 
@@ -120,42 +146,46 @@
                     <h2 class="text-base font-semibold text-slate-950">PPL financial inputs</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the project-specific values from its PPL form. Rates are fractions (0.05 means 5%). Use 0 only when Finance confirms an item does not apply; project-specific rates are not prefilled.</p>
                 </div>
-                <div class="grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
-                    @foreach ($inputFields as $key => [$label, $type])
-                        @php($step = $type === 'rate' ? '0.000001' : ($type === 'whole' ? '1' : ($type === 'money' ? '0.01' : '0.01')))
-                        <div>
-                            <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} @if(! in_array($key, ['bid_discount', 'contract_amount'], true))<span class="text-rose-600">*</span>@endif</label>
-                            <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" @required(! in_array($key, ['bid_discount', 'contract_amount'], true)) value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
-                            @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                <div class="space-y-7">
+                    @foreach ($financialFieldGroups as $group)
+                        <div class="border-t border-slate-200 pt-5 first:border-t-0 first:pt-0">
+                            <h3 class="text-sm font-semibold text-slate-900">{{ $group['title'] }}</h3>
+                            <div class="mt-4 grid gap-x-5 gap-y-4 sm:grid-cols-2 lg:grid-cols-3">
+                                @foreach ($group['input_keys'] as $key)
+                                    @php($label = $inputFields[$key][0])
+                                    @php($type = $inputFields[$key][1])
+                                    @php($step = $type === 'rate' ? '0.000001' : ($type === 'whole' ? '1' : '0.01'))
+                                    <div>
+                                        <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} @if(! in_array($key, ['bid_discount', 'contract_amount'], true))<span class="text-rose-600">*</span>@endif</label>
+                                        <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" @required(! in_array($key, ['bid_discount', 'contract_amount'], true)) value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                        @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                                    </div>
+                                @endforeach
+
+                                @foreach ($group['assumption_keys'] as $key)
+                                    @php($wholeValue = in_array($key, ['bond_notarial_fee', 'bond_service_fee'], true))
+                                    <div>
+                                        <label for="assumption-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $assumptionFields[$key] }}</label>
+                                        <input id="assumption-{{ $key }}" name="assumptions[{{ $key }}]" type="number" min="0" step="{{ $wholeValue ? '0.01' : '0.000001' }}" value="{{ $rates[$key] ?? '' }}" class="w-full rounded-lg border-slate-300 bg-white text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                        @error('assumptions.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                                    </div>
+                                @endforeach
+
+                                @if ($group['key'] === 'product_delivery' && $factoryCosts->isNotEmpty())
+                                    <div class="sm:col-span-2 lg:col-span-3">
+                                        <label for="factory_cost_id" class="mb-1.5 block text-sm font-medium text-slate-700">Factory cost source snapshot (MI)</label>
+                                        <select id="factory_cost_id" name="inputs[factory_cost_id]" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                            <option value="">Use the factory cost entered above</option>
+                                            @foreach ($factoryCosts as $factoryCost)
+                                                <option value="{{ $factoryCost->id }}" @selected((string) ($values['factory_cost_id'] ?? '') === (string) $factoryCost->id)>{{ $factoryCost->product?->item_name }} &middot; {{ $factoryCost->factory_name }} &middot; {{ $factoryCost->currency }} {{ number_format((float) $factoryCost->factory_cost, 2) }} (snapshot only)</option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                @endif
+                            </div>
                         </div>
                     @endforeach
-                    @if ($factoryCosts->isNotEmpty())
-                        <div class="sm:col-span-2 lg:col-span-3">
-                            <label for="factory_cost_id" class="mb-1.5 block text-sm font-medium text-slate-700">Factory cost source snapshot (MI)</label>
-                            <select id="factory_cost_id" name="inputs[factory_cost_id]" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
-                                <option value="">Use the factory cost entered above</option>
-                                @foreach ($factoryCosts as $factoryCost)
-                                    <option value="{{ $factoryCost->id }}" @selected((string) ($values['factory_cost_id'] ?? '') === (string) $factoryCost->id)>{{ $factoryCost->product?->item_name }} · {{ $factoryCost->factory_name }} · {{ $factoryCost->currency }} {{ number_format((float) $factoryCost->factory_cost, 2) }} (snapshot only)</option>
-                                @endforeach
-                            </select>
-                        </div>
-                    @endif
                 </div>
-
-                <details class="mt-6 rounded-lg border border-slate-200 bg-slate-50 p-4">
-                    <summary class="cursor-pointer text-sm font-semibold text-slate-800">Workbook rate assumptions</summary>
-                    <p class="mt-1 text-xs text-slate-500">Insurance rates exclude VAT on premiums, as stated in the workbook. All values below are saved per version.</p>
-                    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                        @foreach ($assumptionFields as $key => $label)
-                            @php($wholeValue = in_array($key, ['bond_notarial_fee','bond_service_fee'], true))
-                            <div>
-                                <label for="assumption-{{ $key }}" class="mb-1.5 block text-xs font-medium text-slate-700">{{ $label }}</label>
-                                <input id="assumption-{{ $key }}" name="assumptions[{{ $key }}]" type="number" min="0" step="{{ $wholeValue ? '0.01' : '0.000001' }}" value="{{ $rates[$key] ?? '' }}" class="w-full rounded-lg border-slate-300 bg-white text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
-                                @error('assumptions.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
-                            </div>
-                        @endforeach
-                    </div>
-                </details>
             </section>
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

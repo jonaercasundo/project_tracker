@@ -378,13 +378,16 @@ it('opens a prefilled PPL for a draft bid without an implementation project', fu
 
     $this->get($createUrl)->assertOk()
         ->assertViewHas('selectedBidding', fn (ProjectInformation $selected): bool => $selected->is($bidding))
-        ->assertViewHas('defaultInputs', fn (array $inputs): bool => $inputs['abc'] === '120000.00');
+        ->assertViewHas('defaultInputs', fn (array $inputs): bool => $inputs['abc'] === '120000.00')
+        ->assertSee($bidding->project_name)
+        ->assertSee('name="project_information_id" value="'.$bidding->getKey().'"', false);
 
     $this->post(route('finance.plans.store'), financialPlanPayload([
         'project_information_id' => $bidding->getKey(),
     ]))->assertRedirect();
     $plan = ProjectFinancialPlan::query()->sole();
     expect($plan->project_id)->toBeNull()
+        ->and($plan->project_information_id)->toBe($bidding->getKey())
         ->and($bidding->fresh()->status)->toBe('Draft');
 
     $this->get(route('bidding.show', $bidding))->assertOk()

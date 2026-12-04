@@ -19,9 +19,10 @@
         $hasContractLotReports = $contractLotReports->isNotEmpty();
         $defaultRevenueDisplay = $hasContractLotReports ? 'per_contract' : 'per_lot';
         $revenueSourceForm = $contractLotReports->firstWhere('has_source', true);
-        $revenueProjectCode = $revenueSourceForm['project_code'] ?? $plan->bidding?->project_code ?? $plan->project?->project_code ?? $plan->pplForm?->project_code ?? '—';
-        $revenueItbNumber = $revenueSourceForm['project_id_no'] ?? $plan->bidding?->project_id ?? $plan->bidding?->reference_no ?? $plan->project?->ref_no ?? '—';
-        $revenueProjectTitle = $revenueSourceForm['project_title'] ?? $plan->bidding?->project_name ?? $plan->project?->project_name ?? $plan->pplForm?->project_title ?? $plan->name;
+        $revenueBidding = $selectedBidding ?? $plan->bidding ?? null;
+        $revenueProjectCode = $revenueSourceForm['project_code'] ?? $revenueBidding?->project_code ?? $plan->project?->project_code ?? $plan->pplForm?->project_code ?? '—';
+        $revenueItbNumber = $revenueSourceForm['project_id_no'] ?? $revenueBidding?->project_id ?? $revenueBidding?->reference_no ?? $plan->project?->ref_no ?? '—';
+        $revenueProjectTitle = $revenueSourceForm['project_title'] ?? $revenueBidding?->project_name ?? $plan->project?->project_name ?? $plan->pplForm?->project_title ?? $plan->name ?? '—';
         $inputFields = [
             'contract_amount' => ['Contract Amount (incl. VAT)', 'money'],
             'bid_discount' => ['LCB Discount (fraction; 0.05 means 5%)', 'rate'],
@@ -136,6 +137,9 @@
         <form id="financial-plan-form" method="POST" action="{{ $isEditing ? route('finance.plans.update', $plan) : route('finance.plans.store') }}" class="space-y-6">
             @csrf
             @if ($isEditing) @method('PUT') @endif
+            @isset($selectedBidding)
+                <input type="hidden" name="project_information_id" value="{{ $selectedBidding->getKey() }}">
+            @endisset
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5 flex items-start justify-between gap-4">

@@ -18,7 +18,7 @@
             $financeAwardedLots = $project->lots()->where('is_awarded', true)->get(['lot_no'])
                 ->sort(fn ($left, $right): int => strnatcmp((string) $left->lot_no, (string) $right->lot_no));
             $financePplLotGroup = $financeAwardedLots->pluck('lot_no')->map(fn ($lotNumber): string => trim((string) $lotNumber))->implode('|');
-            $financePplLink = $financePplLotGroup === '' ? null : \\App\\Models\\ProjectFinancialPlan::query()
+            $financePplLink = $financePplLotGroup === '' ? null : \App\Models\ProjectFinancialPlan::query()
                 ->where('company_id', auth()->user()->currentCompany()?->company_id)
                 ->where('project_id', $project->implementationProject->project_id)
                 ->where('lot_group_key', $financePplLotGroup)->first();

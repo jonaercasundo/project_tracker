@@ -2,6 +2,8 @@
     @php
         $latest = $plan->versions->first();
         $results = $latest?->calculation_results ?? [];
+        $actualSummary = $latest?->input_data['actual_summary'] ?? null;
+        $linkedAward = $latest?->input_data['linked_award'] ?? null;
         $allCosts = $latest?->costItems ?? collect();
         $costs = $allCosts->reject(fn ($cost) => $cost->category === 'factory_cost_detail');
         $factoryCostItems = $allCosts->where('category', 'factory_cost_detail');
@@ -23,7 +25,36 @@
 
         @if (session('success'))<div role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">{{ session('success') }}</div>@endif
 
-        @if ($latest)
+        @if($linkedAward)
+            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h2 class="font-semibold text-slate-950">Linked awarded project · read-only Operations data</h2>
+                <dl class="mt-4 grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+                    <div><dt class="text-xs text-slate-500">Project code / Project ID</dt><dd class="mt-1 font-medium">{{ $plan->project?->project_code ?? '—' }} / {{ $plan->bidding?->project_id ?? '—' }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Project title</dt><dd class="mt-1 font-medium">{{ $plan->project?->project_name ?? $plan->bidding?->project_name }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Agency</dt><dd class="mt-1 font-medium">{{ $plan->bidding?->procuring_entity ?? $plan->project?->agency }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">PhilGEPS reference</dt><dd class="mt-1 font-medium">{{ $plan->bidding?->reference_no ?? $plan->project?->ref_no }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Awarded lots</dt><dd class="mt-1 font-medium">{{ implode(', ', $linkedAward['lot_numbers'] ?? []) }}</dd></div>
+                    <div><dt class="text-xs text-slate-500">Official award amount</dt><dd class="mt-1 font-medium">{{ 'PHP '.number_format((float) ($linkedAward['contract_amount'] ?? 0), 2) }}</dd></div>
+                </dl>
+            </section>
+        @endif
+
+        @if(data_get($latest?->input_data, 'reconciliation_alert'))
+            @php($reconciliation = $latest->input_data['reconciliation_alert'])
+            <div role="status" class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+                Finance review: tracker ABC PHP {{ number_format((float) $reconciliation['tracker_abc'], 2) }} differs from workbook ABC PHP {{ number_format((float) $reconciliation['workbook_abc'], 2) }} by PHP {{ number_format((float) $reconciliation['difference'], 2) }}. Neither value has been changed.
+            </div>
+        @endif
+
+        @if($actualSummary)
+            <section class="rounded-xl border {{ $actualSummary['status'] === 'incomplete_actuals' ? 'border-amber-200 bg-amber-50' : 'border-slate-200 bg-white' }} p-5 shadow-sm">
+                <div class="flex flex-wrap justify-between gap-3"><div><h2 class="font-semibold text-slate-950">Actuals</h2><p class="mt-1 text-xs text-slate-600">Status: {{ str_replace('_', ' ', ucfirst($actualSummary['status'])) }}. Blank actual inputs remain incomplete.</p></div><div><p class="text-xs text-slate-500">Cost of sales total</p><p class="font-semibold tabular-nums">{{ $actualSummary['cost_of_sales'] === null ? 'N/A' : 'PHP '.number_format((float) $actualSummary['cost_of_sales'], 2) }}</p></div></div>
+                @if($actualSummary['status'] !== 'complete')<p class="mt-3 text-xs text-slate-600">Net sales and profit remain unavailable until actuals are complete and Finance confirms workbook VAT, tax, and incentive treatment.</p>@endif
+            </section>
+        @endif
+
+        @if ($latest && $results !== [])
+            <div role="status" class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">The workbook was unavailable for this implementation. Budget results use the existing workbook-mapped calculator; Finance still needs to verify VAT, tax, incentive, and category treatment before relying on profit totals.</div>
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 @foreach ([['Contract amount', $results['contract_amount'] ?? null], ['Net sales', $results['net_sales'] ?? null], ['Gross profit', $results['gross_profit'] ?? null], ['Projected PPL', $results['ppl'] ?? null]] as [$label, $value])
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"><p class="text-sm font-medium text-slate-500">{{ $label }}</p><p class="mt-3 text-2xl font-semibold tabular-nums text-slate-950">{{ $money($value) }}</p></div>
@@ -89,7 +120,7 @@
                 </div>
             </section>
         @else
-            <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">This plan does not have a saved financial version yet.</div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">Financial calculations are incomplete. Enter Finance-owned inputs and actuals, then review the unresolved workbook VAT, tax, and incentive treatment before relying on profit totals.</div>
         @endif
     </div>
 </x-finance_app-layout>

@@ -11,6 +11,8 @@ use App\Models\ProjectFinancialPlanVersion;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLot;
 use App\Models\User;
+use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -113,6 +115,24 @@ class ProjectFinancialPlanService
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            $data['actual_inputs'] ??= $lockedPlan->latestVersion?->input_data['actual_inputs'] ?? [];
+
+            if ($lockedPlan->lot_group_key !== null) {
+                $linkedProject = Project::query()->findOrFail($lockedPlan->project_id);
+                $linkedBidding = $linkedProject->bidding;
+                if ($linkedBidding?->status !== 'Awarded') {
+                    throw ValidationException::withMessages(['project_id' => 'The linked project is no longer awarded. Finance must review this PPL before updating it.']);
+                }
+                $data['project_id'] = $lockedPlan->project_id;
+                $data['project_information_id'] = $lockedPlan->project_information_id;
+                $data['lot_id'] = null;
+                $data['ppl_form_id'] = null;
+                $data['inputs']['abc'] = (string) $linkedBidding->approved_budget_contract_abc;
+                $data['inputs']['contract_amount'] = (string) $linkedBidding->contract_amount;
+                $data['linked_award'] = $lockedPlan->latestVersion?->input_data['linked_award'] ?? null;
+                $data['reconciliation_alert'] = $lockedPlan->latestVersion?->input_data['reconciliation_alert'] ?? null;
+            }
+
             $this->authorizeLinkedSources($data, $companyId);
             $this->resolveLotProjectInformation($data);
             $lockedPlan->fill([
@@ -134,8 +154,13 @@ class ProjectFinancialPlanService
     {
         $inputs = array_replace(self::INPUT_DEFAULTS, Arr::except($data['inputs'], ['factory_cost_id']));
         [$inputs, $pplForm, $sourceMapping] = $this->populateKnownSourceInputs($inputs, $data);
+        if (($inputs['contract_amount'] ?? '') === '' && ($inputs['bid_discount'] ?? '') !== '' && ($inputs['abc'] ?? '') !== '') {
+            $inputs['contract_amount'] = (string) BigDecimal::of((string) $inputs['abc'])
+                ->multipliedBy(BigDecimal::one()->minus((string) $inputs['bid_discount']))
+                ->toScale(2, RoundingMode::HALF_UP);
+        }
         $requiredInputs = [
-            'contract_amount', 'abc', 'factory_cost', 'pf1_rate', 'pf2_rate', 'pf3_rate',
+            'abc', 'factory_cost', 'pf1_rate', 'pf2_rate', 'pf3_rate',
             'll_commission_rate', 'interest_dst_rate', 'shipping_containers', 'rate_per_container',
             'logistics_rate', 'warehouse_area', 'warehouse_rent_per_sqm', 'warehouse_months',
             'other_expenses_rate', 'manpower_rate', 'assembly_rate', 'rd_rate', 'facilitation_rate',
@@ -151,6 +176,9 @@ class ProjectFinancialPlanService
 
             throw ValidationException::withMessages($errors);
         }
+        if (($inputs['contract_amount'] ?? '') === '') {
+            throw ValidationException::withMessages(['inputs.contract_amount' => 'Enter a confirmed contract amount or an ABC and bid discount for an estimate.']);
+        }
         $companyCode = $this->calculationCompanyCode($plan);
         $assumptions = array_replace($this->calculator->defaultAssumptions(), $data['assumptions'] ?? []);
         $additionalCosts = $data['cost_items'] ?? [];
@@ -164,6 +192,10 @@ class ProjectFinancialPlanService
             'change_summary' => $data['change_summary'] ?? ($versionNumber === 1 ? 'Initial financial draft' : 'Updated financial draft'),
             'input_data' => [
                 'inputs' => $inputs,
+                'actual_inputs' => $data['actual_inputs'] ?? [],
+                'actual_summary' => $this->actualSummary($data['actual_inputs'] ?? []),
+                'linked_award' => $data['linked_award'] ?? null,
+                'reconciliation_alert' => $data['reconciliation_alert'] ?? null,
                 'additional_cost_items' => $additionalCosts,
                 'source_ppl_form' => $pplForm?->getAttributes(),
                 'source_mapping' => $sourceMapping,
@@ -216,6 +248,36 @@ class ProjectFinancialPlanService
         }
 
         return $version;
+    }
+
+    /** @param array<string, string|int|float|null> $actuals
+     * @return array{status: string, cost_of_sales: ?string, net_sales: null, gross_profit: null, net_profit: null}
+     */
+    private function actualSummary(array $actuals): array
+    {
+        $costFields = ['factory_cost', 'logistics', 'brokerage', 'financing', 'other_costs'];
+        $costsComplete = $actuals !== [] && ($actuals['revenue'] ?? null) !== null && ($actuals['revenue'] ?? '') !== '';
+        foreach ($costFields as $field) {
+            $costsComplete = $costsComplete && array_key_exists($field, $actuals) && $actuals[$field] !== null && $actuals[$field] !== '';
+        }
+        $complete = $costsComplete && ($actuals['operating_expenses'] ?? null) !== null && ($actuals['operating_expenses'] ?? '') !== '';
+
+        $costOfSales = null;
+        if ($costsComplete) {
+            $costTotal = BigDecimal::zero();
+            foreach ($costFields as $field) {
+                $costTotal = $costTotal->plus((string) $actuals[$field]);
+            }
+            $costOfSales = (string) $costTotal->toScale(2, RoundingMode::HALF_UP);
+        }
+
+        return [
+            'status' => $complete ? 'incomplete_formula_review' : 'incomplete_actuals',
+            'cost_of_sales' => $costOfSales,
+            'net_sales' => null,
+            'gross_profit' => null,
+            'net_profit' => null,
+        ];
     }
 
     /**

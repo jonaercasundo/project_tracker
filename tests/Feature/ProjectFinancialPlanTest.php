@@ -328,6 +328,109 @@ it('supports existing project links and optional bidding lots without changing p
         ->and($plan->bidding->status)->toBe('Awarded');
 });
 
+it('creates one finance PPL for the canonical awarded project and its awarded lot group', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $bidding = ProjectInformation::query()->create([
+        'project_id' => '502698', 'project_code' => 'SME2', 'project_name' => 'SME2 award',
+        'reference_no' => 'PH-502698', 'procuring_entity' => 'Department of Education',
+        'approved_budget_contract_abc' => '595782000.00', 'contract_amount' => '557856078.56', 'status' => 'Awarded',
+    ]);
+    $project = Project::query()->create([
+        'project_information_id' => $bidding->id, 'ref_no' => 'PH-502698', 'project_code' => 'SME2',
+        'project_name' => 'SME2 award', 'agency' => 'Department of Education', 'contract_amount' => '557856078.56',
+        'ABC' => '595782000.00', 'status' => 'Pending',
+    ]);
+    foreach (['2', '9', '11'] as $lotNumber) {
+        ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => $lotNumber, 'is_awarded' => true]);
+    }
+    ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => '12', 'is_awarded' => false]);
+
+    $this->post(route('finance.projects.ppl.create', $project))->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+    $this->post(route('finance.projects.ppl.create', $project))->assertRedirect(route('finance.plans.show', $plan));
+    expect($plan->versions()->count())->toBe(1);
+
+    $this->put(route('finance.plans.update', $plan), financialPlanPayload([
+        'project_id' => $project->project_id,
+        'project_information_id' => $bidding->id,
+        'inputs' => ['contract_amount' => '1.00', 'abc' => '2.00'],
+    ]))->assertRedirect();
+
+    expect($plan->lot_group_key)->toBe('2|9|11')
+        ->and($plan->versions()->count())->toBe(2)
+        ->and($plan->latestVersion->input_data['linked_award']['contract_amount'])->toBe('557856078.56')
+        ->and($plan->latestVersion->calculation_results['contract_amount'])->toBe('557856078.56')
+        ->and($plan->latestVersion->calculation_results['abc'])->toBe('595782000.00')
+        ->and($plan->latestVersion->input_data['reconciliation_alert'])->toMatchArray([
+            'tracker_abc' => '595782000.00', 'workbook_abc' => '595782408.27', 'difference' => '408.27',
+        ])
+        ->and($project->fresh()->contract_amount)->toBe('557856078.56')
+        ->and((float) $project->fresh()->ABC)->toBe(595782000.0);
+});
+
+it('enforces finance access when creating an awarded project PPL', function () {
+    $this->signInBiddingUser('user', 'MMC');
+    $bidding = ProjectInformation::query()->create([
+        'project_id' => '502698', 'project_name' => 'Awarded', 'approved_budget_contract_abc' => '12.00', 'status' => 'Awarded',
+    ]);
+    $project = Project::query()->create([
+        'project_information_id' => $bidding->id, 'ref_no' => 'PH-502698', 'project_code' => 'SME2',
+        'project_name' => 'Awarded', 'agency' => 'Agency', 'contract_amount' => '10.00', 'ABC' => '12.00', 'status' => 'Awarded',
+    ]);
+    ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => '2', 'is_awarded' => true]);
+
+    $this->post(route('finance.projects.ppl.create', $project))->assertForbidden();
+
+    expect(ProjectFinancialPlan::query()->count())->toBe(0);
+});
+
+it('keeps blank actuals incomplete and totals complete actual costs once using decimal arithmetic', function () {
+    $user = $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['actual_inputs' => ['revenue' => '', 'factory_cost' => '']]);
+    $this->post(route('finance.plans.store'), $payload)->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+    expect($plan->latestVersion->input_data['actual_summary']['status'])->toBe('incomplete_actuals')
+        ->and($plan->latestVersion->input_data['actual_summary']['cost_of_sales'])->toBeNull();
+
+    $payload['actual_inputs'] = [
+        'revenue' => '100.00', 'factory_cost' => '0.10', 'logistics' => '0.20', 'brokerage' => '0.30',
+        'financing' => '0.40', 'other_costs' => '0.50', 'operating_expenses' => '2.25',
+    ];
+    $this->put(route('finance.plans.update', $plan), $payload)->assertRedirect();
+
+    expect($plan->fresh()->latestVersion->input_data['actual_summary'])
+        ->toMatchArray(['cost_of_sales' => '1.50', 'net_sales' => null, 'gross_profit' => null, 'net_profit' => null])
+        ->and($plan->fresh()->latestVersion->created_by)->toBe($user->getKey());
+});
+
+it('uses summed awarded project amounts for portfolio margins and excludes unawarded bids', function () {
+    $user = $this->signInBiddingUser('finance', 'MMC');
+    $companyId = (int) $user->currentCompany()->company_id;
+    foreach ([
+        ['Awarded A', 'Ongoing', 'Awarded', '100.00', '10.00', '5.00'],
+        ['Awarded B', 'Ongoing', 'Awarded', '300.00', '90.00', '45.00'],
+        ['Unawarded C', 'Ongoing', 'Draft', '100.00', '100.00', '100.00'],
+    ] as [$name, $projectStatus, $biddingStatus, $sales, $gross, $ppl]) {
+        $bidding = ProjectInformation::query()->create([
+            'project_id' => $name, 'project_name' => $name, 'approved_budget_contract_abc' => '1.00', 'status' => $biddingStatus,
+        ]);
+        $project = Project::query()->create([
+            'project_information_id' => $bidding->id, 'ref_no' => $name, 'project_code' => $name,
+            'project_name' => $name, 'agency' => 'Agency', 'contract_amount' => '1.00', 'ABC' => '1.00', 'status' => $projectStatus,
+        ]);
+        $plan = ProjectFinancialPlan::query()->create([
+            'company_id' => $companyId, 'project_id' => $project->project_id, 'project_information_id' => $bidding->id,
+            'lot_group_key' => '1', 'name' => $name, 'status' => 'draft', 'created_by' => $user->getKey(), 'updated_by' => $user->getKey(),
+        ]);
+        $plan->versions()->create([
+            'version_number' => 1, 'status' => 'draft', 'input_data' => ['actual_summary' => ['status' => 'incomplete_actuals']],
+            'calculation_results' => ['net_sales' => $sales, 'gross_profit' => $gross, 'ppl' => $ppl], 'created_by' => $user->getKey(),
+        ]);
+    }
+
+    $this->get(route('finance.ppl.dashboard'))->assertOk()->assertSee('25.00%')->assertSee('12.50%');
+});
+
 it('shows linked implementation status and all bidding PPL and lot sources in MMC monitoring', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $bidding = ProjectInformation::query()->create([

@@ -649,6 +649,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('finance.plans.index');
         Route::get('/finance/plans/create', [ProjectFinancialPlanController::class, 'create'])
             ->name('finance.plans.create');
+        Route::post('/finance/projects/{project}/ppl', [ProjectFinancialPlanController::class, 'createForAwardedProject'])
+            ->whereNumber('project')->middleware('company.context:MMC')->name('finance.projects.ppl.create');
         Route::post('/finance/plans', [ProjectFinancialPlanController::class, 'store'])
             ->name('finance.plans.store');
         Route::get('/finance/plans/{financialPlan}/edit', [ProjectFinancialPlanController::class, 'edit'])

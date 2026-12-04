@@ -13,8 +13,10 @@ use App\Models\ProjectLot;
 use App\Services\ProjectFinancialPlanCalculator;
 use App\Services\ProjectFinancialPlanService;
 use Brick\Math\BigDecimal;
+use Brick\Math\RoundingMode;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -24,6 +26,93 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ProjectFinancialPlanController extends Controller
 {
+    public function createForAwardedProject(Request $request, Project $project): RedirectResponse
+    {
+        abort_unless($request->user()?->hasRole('finance'), 403);
+        abort_unless($request->user()?->currentCompany()?->code === 'MMC', 403);
+        abort_unless(Schema::hasColumn('project_financial_plans', 'lot_group_key'), 503, 'Apply the awarded lot group migration first.');
+
+        if (Schema::hasColumn('projects', 'company_id') && $project->company_id !== null) {
+            abort_unless((int) $project->company_id === (int) $request->user()->currentCompany()->company_id, 404);
+        }
+
+        $bidding = $project->bidding;
+        abort_unless($bidding?->status === 'Awarded', 404);
+
+        $awardedLots = $bidding->lots()->where('is_awarded', true)->get(['id', 'lot_no'])
+            ->sort(fn (ProjectLot $left, ProjectLot $right): int => strnatcmp((string) $left->lot_no, (string) $right->lot_no))
+            ->values();
+        abort_unless($awardedLots->isNotEmpty(), 409, 'This award has no confirmed awarded lots.');
+
+        $lotGroupKey = $awardedLots->pluck('lot_no')->map(fn ($lotNumber): string => trim((string) $lotNumber))->implode('|');
+        $companyId = (int) $request->user()->currentCompany()->company_id;
+
+        $existingPlan = ProjectFinancialPlan::query()->forCompany($companyId)
+            ->where('project_id', $project->getKey())->where('lot_group_key', $lotGroupKey)->first();
+        if ($existingPlan !== null) {
+            return redirect()->route('finance.plans.show', $existingPlan);
+        }
+
+        try {
+            $plan = DB::transaction(function () use ($project, $bidding, $awardedLots, $lotGroupKey, $companyId, $request): ProjectFinancialPlan {
+                $plan = ProjectFinancialPlan::query()->create([
+                    'company_id' => $companyId,
+                    'project_id' => $project->getKey(),
+                    'project_information_id' => $bidding->getKey(),
+                    'lot_group_key' => $lotGroupKey,
+                    'name' => $project->project_code.' · Lot group '.$lotGroupKey,
+                    'status' => 'draft',
+                    'created_by' => $request->user()->getKey(),
+                    'updated_by' => $request->user()->getKey(),
+                ]);
+
+                $plan->versions()->create([
+                    'version_number' => 1,
+                    'status' => 'draft',
+                    'change_summary' => 'PPL started from an awarded project',
+                    'input_data' => [
+                        'inputs' => ['abc' => (string) $bidding->approved_budget_contract_abc, 'contract_amount' => (string) $bidding->contract_amount],
+                        'budget_inputs' => [],
+                        'actual_inputs' => [],
+                        'actual_summary' => ['status' => 'incomplete_actuals', 'cost_of_sales' => null, 'net_sales' => null, 'gross_profit' => null, 'net_profit' => null],
+                        'linked_award' => [
+                            'project_id' => (string) $project->getKey(),
+                            'bidding_id' => (string) $bidding->getKey(),
+                            'lot_ids' => $awardedLots->pluck('id')->all(),
+                            'lot_numbers' => $awardedLots->pluck('lot_no')->all(),
+                            'abc' => (string) $bidding->approved_budget_contract_abc,
+                            'contract_amount' => (string) $bidding->contract_amount,
+                        ],
+                        ...($project->project_code === 'SME2' && trim((string) $bidding->project_id) === '502698'
+                            && number_format((float) $project->ABC, 2, '.', '') === '595782000.00'
+                            ? ['reconciliation_alert' => [
+                                'tracker_abc' => number_format((float) $project->ABC, 2, '.', ''),
+                                'workbook_abc' => '595782408.27',
+                                'difference' => '408.27',
+                            ]]
+                            : []),
+                    ],
+                    'calculation_results' => null,
+                    'assumptions_snapshot' => [
+                        'formula_status' => 'pending_finance_workbook_verification',
+                        'note' => 'VAT, tax, incentive, and incomplete actual treatment require Finance confirmation.',
+                    ],
+                    'created_by' => $request->user()->getKey(),
+                ]);
+
+                return $plan;
+            }, 3);
+        } catch (QueryException $exception) {
+            $plan = ProjectFinancialPlan::query()->forCompany($companyId)
+                ->where('project_id', $project->getKey())->where('lot_group_key', $lotGroupKey)->first();
+            if ($plan === null) {
+                throw $exception;
+            }
+        }
+
+        return redirect()->route('finance.plans.show', $plan)->with('success', 'PPL created for the awarded project and lot group.');
+    }
+
     public function dashboard(Request $request): View
     {
         $companyId = $this->currentCompanyId();
@@ -37,19 +126,30 @@ class ProjectFinancialPlanController extends Controller
         }
         $plans = ProjectFinancialPlan::query()
             ->forCompany($companyId)
-            ->with('latestVersion')
+            ->with(['latestVersion', 'project', 'bidding'])
             ->latest('updated_at')
             ->get();
-        $versions = $plans->map(fn (ProjectFinancialPlan $plan) => $plan->latestVersion)->filter();
+        $totalPlans = $isMmcPplWorkspace
+            ? $plans->filter(fn (ProjectFinancialPlan $plan): bool => $plan->project !== null && $plan->bidding?->status === 'Awarded')
+            : $plans;
+        $versions = $totalPlans->map(fn (ProjectFinancialPlan $plan) => $plan->latestVersion)
+            ->filter(fn ($version): bool => $version !== null && isset($version->calculation_results['ppl']));
 
         $monitoringPlans = null;
         $monitoringYears = collect();
         $monitoringStatuses = collect();
-        $filters = ['year' => null, 'status' => null, 'search' => null];
+        $monitoringProjects = collect();
+        $monitoringLotGroups = collect();
+        $portfolioSummary = ['gross_margin' => null, 'net_margin' => null, 'incomplete_actuals' => 0, 'formula_review_pending' => 0];
+        $filters = ['year' => null, 'status' => null, 'search' => null, 'project' => null, 'lot_group' => null];
 
         if ($isMmcPplWorkspace) {
             $filters = $this->monitoringFilters($request);
             $monitoringPlans = $this->monitoringQuery($companyId, $filters)->paginate(25)->withQueryString();
+            $portfolioSummary = $this->portfolioSummary($this->monitoringQuery($companyId, $filters)->get());
+            $monitoringLotGroups = ProjectFinancialPlan::query()->forCompany($companyId)->whereNotNull('lot_group_key')->distinct()->orderBy('lot_group_key')->pluck('lot_group_key');
+            $monitoringProjects = Project::query()->whereIn('project_id', ProjectFinancialPlan::query()->forCompany($companyId)->whereNotNull('project_id')->select('project_id'))
+                ->orderBy('project_name')->get(['project_id', 'project_code', 'project_name']);
             $linkedFormYears = PplForm::query()
                 ->whereIn('id', ProjectFinancialPlan::query()
                     ->forCompany($companyId)
@@ -80,6 +180,9 @@ class ProjectFinancialPlanController extends Controller
             'monitoringPlans' => $monitoringPlans,
             'monitoringYears' => $monitoringYears,
             'monitoringStatuses' => $monitoringStatuses,
+            'monitoringProjects' => $monitoringProjects,
+            'monitoringLotGroups' => $monitoringLotGroups,
+            'portfolioSummary' => $portfolioSummary,
             'filters' => $filters,
             'hasVerifiedSourceLinks' => Schema::hasTable('mmc_ppl_source_links'),
         ]);
@@ -177,6 +280,7 @@ class ProjectFinancialPlanController extends Controller
         );
         $data['assumptionValues'] = $plan->latestVersion?->assumptions_snapshot['rates'] ?? $data['defaultAssumptions'];
         $data['additionalCostItems'] = $plan->latestVersion?->input_data['additional_cost_items'] ?? [];
+        $data['actualInputValues'] = $plan->latestVersion?->input_data['actual_inputs'] ?? [];
 
         return view('finance.project-financial-plans.form', $data);
     }
@@ -232,7 +336,7 @@ class ProjectFinancialPlanController extends Controller
             'pplForms' => $canLinkMmcRecords ? PplForm::query()->latest('id')->get(['id', 'project_code', 'lot_number', 'project_title', 'abc']) : collect(),
             'factoryCosts' => $this->factoryCosts(),
             'defaultInputs' => [
-                'contract_amount' => '', 'abc' => '', 'factory_cost' => '',
+                'contract_amount' => '', 'bid_discount' => '', 'abc' => '', 'factory_cost' => '',
                 'pf1_rate' => '', 'pf2_rate' => '', 'pf3_rate' => '',
                 'll_commission_rate' => '', 'interest_dst_rate' => '',
                 'shipping_containers' => '', 'rate_per_container' => '', 'logistics_rate' => '',
@@ -254,13 +358,15 @@ class ProjectFinancialPlanController extends Controller
         return (int) $company->company_id;
     }
 
-    /** @return array{year?: string, status?: string, search?: string} */
+    /** @return array{year?: string, status?: string, search?: string, project?: string, lot_group?: string} */
     private function monitoringFilters(Request $request): array
     {
         return $request->validate([
             'year' => ['nullable', 'digits:4'],
             'status' => ['nullable', 'string', 'max:50'],
             'search' => ['nullable', 'string', 'max:120'],
+            'project' => ['nullable', 'integer', 'min:1'],
+            'lot_group' => ['nullable', 'string', 'max:255'],
         ]);
     }
 
@@ -336,6 +442,13 @@ class ProjectFinancialPlanController extends Controller
             });
         }
 
+        if (! empty($filters['project'])) {
+            $query->where('project_id', (int) $filters['project']);
+        }
+        if (! empty($filters['lot_group'])) {
+            $query->where('lot_group_key', $filters['lot_group']);
+        }
+
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
             $query->where(function (Builder $planQuery) use ($search): void {
@@ -349,6 +462,47 @@ class ProjectFinancialPlanController extends Controller
         }
 
         return $query;
+    }
+
+    /** @param Collection<int, ProjectFinancialPlan> $plans
+     * @return array{gross_margin: ?string, net_margin: ?string, incomplete_actuals: int, formula_review_pending: int}
+     */
+    private function portfolioSummary(Collection $plans): array
+    {
+        $grossProfit = BigDecimal::zero();
+        $grossSales = BigDecimal::zero();
+        $netProfit = BigDecimal::zero();
+        $netSales = BigDecimal::zero();
+        $incompleteActuals = 0;
+        $formulaReviewPending = 0;
+
+        foreach ($plans as $plan) {
+            if ($plan->project === null || $plan->bidding?->status !== 'Awarded') {
+                continue;
+            }
+            $version = $plan->latestVersion;
+            $actualStatus = data_get($version?->input_data, 'actual_summary.status');
+            if ($actualStatus === 'incomplete_actuals') {
+                $incompleteActuals++;
+            } elseif ($actualStatus !== null && $actualStatus !== 'complete') {
+                $formulaReviewPending++;
+            }
+            $results = $version?->calculation_results ?? [];
+            if (! isset($results['net_sales'], $results['gross_profit'], $results['ppl']) || BigDecimal::of($results['net_sales'])->isZero()) {
+                continue;
+            }
+            $grossProfit = $grossProfit->plus($results['gross_profit']);
+            $grossSales = $grossSales->plus($results['net_sales']);
+            $netProfit = $netProfit->plus($results['ppl']);
+            $netSales = $netSales->plus($results['net_sales']);
+        }
+
+        return [
+            'gross_margin' => $grossSales->isZero() ? null : (string) $grossProfit->dividedBy($grossSales, 8, RoundingMode::HALF_UP),
+            'net_margin' => $netSales->isZero() ? null : (string) $netProfit->dividedBy($netSales, 8, RoundingMode::HALF_UP),
+            'incomplete_actuals' => $incompleteActuals,
+            'formula_review_pending' => $formulaReviewPending,
+        ];
     }
 
     private function safeCsvValue(string $value): string

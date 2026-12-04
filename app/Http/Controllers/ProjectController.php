@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Keystage;
 use App\Models\LogisticsIntegration;
 use App\Models\Project;
+use App\Models\ProjectFinancialPlan;
 use App\Models\ProjectInformation;
 use App\Services\ProjectAwardSynchronizationService;
 use App\Services\ProjectBiddingEvidenceService;
@@ -349,6 +350,22 @@ class ProjectController extends Controller
                 $project->bidding->load('awardEvents');
             }
         }
+        $pplPlan = null;
+        $canViewPpl = auth()->user()?->hasRole('finance') === true
+            && $project->bidding?->status === 'Awarded';
+        if ($canViewPpl && Schema::hasColumn('project_financial_plans', 'lot_group_key')) {
+            $awardedLotNumbers = $project->bidding->lots()->where('is_awarded', true)->get(['lot_no'])
+                ->sort(fn ($left, $right): int => strnatcmp((string) $left->lot_no, (string) $right->lot_no))
+                ->pluck('lot_no');
+            if ($awardedLotNumbers->isNotEmpty()) {
+                $lotGroupKey = $awardedLotNumbers->map(fn ($lot): string => trim((string) $lot))->implode('|');
+                $pplPlan = ProjectFinancialPlan::query()
+                    ->where('company_id', auth()->user()->currentCompany()?->company_id)
+                    ->where('project_id', $project->project_id)
+                    ->where('lot_group_key', $lotGroupKey)
+                    ->first();
+            }
+        }
         /*
         |--------------------------------------------------------------------------
         | AR SETTINGS
@@ -536,6 +553,8 @@ class ProjectController extends Controller
             'biddingEvidence' => $biddingEvidence,
             'lotContractAmount' => $lotContractAmount,
             'canUpdateLotContractPrice' => $this->canUpdateLotContractPrice($project),
+            'canViewPpl' => $canViewPpl,
+            'pplPlan' => $pplPlan,
             'canViewLogisticsPartners' => $canViewLogisticsPartners,
             'canManageLogisticsPartners' => Gate::allows('create', LogisticsIntegration::class),
             'logisticsPartners' => $logisticsPartners,

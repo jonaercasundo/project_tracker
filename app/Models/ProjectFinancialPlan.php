@@ -18,6 +18,7 @@ class ProjectFinancialPlan extends Model
         'project_id',
         'project_information_id',
         'lot_id',
+        'lot_group_key',
         'ppl_form_id',
         'mmc_ppl_source_link_id',
         'revenue_year',

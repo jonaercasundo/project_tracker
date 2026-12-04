@@ -3,9 +3,11 @@
         $values = old('inputs', $inputValues ?? $defaultInputs);
         $rates = old('assumptions', $assumptionValues ?? $defaultAssumptions);
         $existingAdditionalCosts = old('cost_items', $additionalCostItems ?? []);
+        $actualValues = old('actual_inputs', $actualInputValues ?? []);
         $isEditing = isset($plan);
         $inputFields = [
-            'contract_amount' => ['Award / Contract Amount', 'money'],
+            'contract_amount' => ['Confirmed / Estimated Contract Amount', 'money'],
+            'bid_discount' => ['Bid discount (fraction; 0.05 means 5%)', 'rate'],
             'abc' => ['Approved Budget for the Contract (ABC)', 'money'],
             'factory_cost' => ['Factory Cost (PHP)', 'money'],
             'pf1_rate' => ['PF1 rate', 'rate'],
@@ -142,6 +144,23 @@
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5">
+                    <h2 class="text-base font-semibold text-slate-950">Actuals</h2>
+                    <p class="mt-1 text-sm text-slate-500">Enter actual amounts when supported by Finance records. Blank means not reported; it is never treated as zero. Net sales and profit stay unavailable until the workbook’s VAT and tax treatment is confirmed.</p>
+                </div>
+                @php($actualFields = ['revenue' => 'Revenue', 'factory_cost' => 'Factory cost', 'logistics' => 'Logistics', 'brokerage' => 'Brokerage', 'financing' => 'Financing', 'other_costs' => 'Other costs', 'operating_expenses' => 'Operating expenses', 'collections' => 'Collections (tracking only)', 'withholding' => 'Withholding (tracking only)'])
+                <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    @foreach ($actualFields as $key => $label)
+                        <div>
+                            <label for="actual-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} actual (PHP)</label>
+                            <input id="actual-{{ $key }}" name="actual_inputs[{{ $key }}]" type="number" min="0" step="0.01" value="{{ $actualValues[$key] ?? '' }}" class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                            @error('actual_inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+
+            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                <div class="mb-5">
                     <h2 class="text-base font-semibold text-slate-950">PPL financial inputs</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the project-specific values from its PPL form. Rates are fractions (0.05 means 5%). Use 0 only when Finance confirms an item does not apply; project-specific rates are not prefilled.</p>
                 </div>
@@ -149,8 +168,8 @@
                     @foreach ($inputFields as $key => [$label, $type])
                         @php($step = $type === 'rate' ? '0.000001' : ($type === 'whole' ? '1' : ($type === 'money' ? '0.01' : '0.01')))
                         <div>
-                            <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} <span class="text-rose-600">*</span></label>
-                            <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" required value="{{ $values[$key] ?? '' }}" class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                            <label for="input-{{ $key }}" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $label }} @if(! in_array($key, ['bid_discount', 'contract_amount'], true))<span class="text-rose-600">*</span>@endif</label>
+                            <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" @required(! in_array($key, ['bid_discount', 'contract_amount'], true)) value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                             @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                         </div>
                     @endforeach

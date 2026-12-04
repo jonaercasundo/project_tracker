@@ -13,6 +13,22 @@
         </dl>
         <div class="grid grid-cols-1 gap-4 border-t border-slate-100 bg-slate-50 p-5 sm:grid-cols-2"><div><p class="text-xs text-slate-500">Awarded contract amount</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->contract_amount) }}</p></div><div><p class="text-xs text-slate-500">Approved Budget for the Contract (ABC)</p><p class="mt-1 font-mono text-xl font-semibold tabular-nums text-slate-900">PHP {{ $formatBiddingMoney($project->approved_budget_contract_abc) }}</p></div></div>
     </section>
+    @if(auth()->user()?->hasRole('finance') && $project->status === 'Awarded' && $project->implementationProject)
+        @php
+            $financeAwardedLots = $project->lots()->where('is_awarded', true)->get(['lot_no'])
+                ->sort(fn ($left, $right): int => strnatcmp((string) $left->lot_no, (string) $right->lot_no));
+            $financePplLotGroup = $financeAwardedLots->pluck('lot_no')->map(fn ($lotNumber): string => trim((string) $lotNumber))->implode('|');
+            $financePplLink = $financePplLotGroup === '' ? null : \\App\\Models\\ProjectFinancialPlan::query()
+                ->where('company_id', auth()->user()->currentCompany()?->company_id)
+                ->where('project_id', $project->implementationProject->project_id)
+                ->where('lot_group_key', $financePplLotGroup)->first();
+        @endphp
+        @if($financePplLink)
+            <a href="{{ route('finance.plans.show', $financePplLink) }}" class="inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">View PPL</a>
+        @elseif($financePplLotGroup !== '')
+            <form method="POST" action="{{ route('finance.projects.ppl.create', $project->implementationProject) }}">@csrf<button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Create PPL</button></form>
+        @endif
+    @endif
     @if(($showAwardReversal ?? true) && $project->status === 'Awarded' && auth()->user()?->hasRole('finance'))
         <form method="POST" action="{{ route($biddingRoutePrefix.'.award-reversal', $project) }}" class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-5">
             @csrf

@@ -328,6 +328,37 @@ it('supports existing project links and optional bidding lots without changing p
         ->and($plan->bidding->status)->toBe('Awarded');
 });
 
+it('opens a prefilled PPL for a draft bid without an implementation project', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $bidding = ProjectInformation::query()->create([
+        'project_id' => 'DRAFT-PPL',
+        'project_name' => 'Draft bid for financial planning',
+        'status' => 'Draft',
+        'approved_budget_contract_abc' => '120000.00',
+    ]);
+    $createUrl = route('finance.plans.create', ['bidding' => $bidding->getKey()]);
+
+    $this->get(route('bidding.show', $bidding))->assertOk()
+        ->assertSee('Create PPL')
+        ->assertSee($createUrl);
+
+    $this->get($createUrl)->assertOk()
+        ->assertViewHas('selectedBidding', fn (ProjectInformation $selected): bool => $selected->is($bidding))
+        ->assertViewHas('defaultInputs', fn (array $inputs): bool => $inputs['abc'] === '120000.00');
+
+    $this->post(route('finance.plans.store'), financialPlanPayload([
+        'project_information_id' => $bidding->getKey(),
+    ]))->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+    expect($plan->project_id)->toBeNull()
+        ->and($bidding->fresh()->status)->toBe('Draft');
+
+    $this->get(route('bidding.show', $bidding))->assertOk()
+        ->assertSee('View PPL')
+        ->assertSee(route('finance.plans.show', $plan))
+        ->assertDontSee('Create PPL');
+});
+
 it('creates one finance PPL for the canonical awarded project and its awarded lot group', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $bidding = ProjectInformation::query()->create([
@@ -345,8 +376,18 @@ it('creates one finance PPL for the canonical awarded project and its awarded lo
     }
     ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => '12', 'is_awarded' => false]);
 
+    $this->get(route('bidding.show', $bidding))->assertOk()
+        ->assertSee('Create PPL')
+        ->assertSee(route('finance.projects.ppl.create', $project))
+        ->assertDontSee('View PPL');
+
     $this->post(route('finance.projects.ppl.create', $project))->assertRedirect();
     $plan = ProjectFinancialPlan::query()->sole();
+    $this->get(route('bidding.show', $bidding))->assertOk()
+        ->assertSee('View PPL')
+        ->assertSee(route('finance.plans.show', $plan))
+        ->assertDontSee('Create PPL');
+
     $this->post(route('finance.projects.ppl.create', $project))->assertRedirect(route('finance.plans.show', $plan));
     expect($plan->versions()->count())->toBe(1);
 
@@ -379,6 +420,7 @@ it('enforces finance access when creating an awarded project PPL', function () {
     ]);
     ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => '2', 'is_awarded' => true]);
 
+    $this->get(route('bidding.show', $bidding))->assertForbidden();
     $this->post(route('finance.projects.ppl.create', $project))->assertForbidden();
 
     expect(ProjectFinancialPlan::query()->count())->toBe(0);

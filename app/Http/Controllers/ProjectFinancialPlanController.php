@@ -248,9 +248,24 @@ class ProjectFinancialPlanController extends Controller
         return view('finance.project-financial-plans.index', compact('plans'));
     }
 
-    public function create(): View
+    public function create(Request $request): View
     {
-        return view('finance.project-financial-plans.form', $this->formData());
+        if (! $request->filled('bidding')) {
+            return view('finance.project-financial-plans.form', $this->formData());
+        }
+
+        $company = $request->user()?->currentCompany();
+        abort_unless($request->user()?->hasRole('finance') && $company?->code === 'MMC', 403);
+
+        $bidding = ProjectInformation::query()->findOrFail($request->integer('bidding'));
+        abort_if($bidding->company_id !== null && (int) $bidding->company_id !== (int) $company->company_id, 404);
+
+        $data = $this->formData();
+        $data['selectedBidding'] = $bidding;
+        $data['defaultInputs']['abc'] = $bidding->approved_budget_contract_abc ?? '';
+        $data['defaultInputs']['contract_amount'] = $bidding->contract_amount ?? '';
+
+        return view('finance.project-financial-plans.form', $data);
     }
 
     public function store(StoreProjectFinancialPlanRequest $request, ProjectFinancialPlanService $service): RedirectResponse

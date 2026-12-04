@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreBiddingRequest;
 use App\Http\Requests\UpdateBiddingRequest;
 use App\Models\New\Item;
+use App\Models\Project;
+use App\Models\ProjectFinancialPlan;
 use App\Models\ProjectInformation;
+use App\Models\ProjectLot;
 use App\Services\BiddingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -13,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 
 class BiddingController extends Controller
 {
@@ -127,13 +131,66 @@ class BiddingController extends Controller
             $lot->setAttribute('display_school_rows', $schoolRowsByLot->get((int) $lot->getKey(), []));
         }
 
+        $pplActions = $area === 'finance' && $page === 'show' ? $this->pplActions($bidding) : [];
+
         return view($area.'.bidding.'.$page, [
             'project' => $bidding,
             'biddingLots' => $biddingLots,
             'projectSchoolsWithoutLot' => $formData['projectSchoolsWithoutLot'],
             'biddingRoutePrefix' => $biddingRoutePrefix,
             'catalogItems' => $page === 'edit' ? $this->catalogItems($bidding) : collect(),
-        ]);
+        ] + $pplActions);
+    }
+
+    /** @return array{pplProject?: Project, pplDraftBidding?: ProjectInformation, pplPlan?: ProjectFinancialPlan|null} */
+    private function pplActions(ProjectInformation $bidding): array
+    {
+        $user = request()->user();
+        if (! $user?->hasRole('finance') || ! in_array($bidding->status, ['Draft', 'Awarded'], true)) {
+            return [];
+        }
+
+        $company = $user->currentCompany();
+        if ($company?->code !== 'MMC' || ! Schema::hasTable('project_financial_plans')) {
+            return [];
+        }
+
+        if ($bidding->status === 'Draft') {
+            if ($bidding->company_id !== null && (int) $bidding->company_id !== (int) $company->company_id) {
+                return [];
+            }
+
+            $plan = ProjectFinancialPlan::query()->forCompany((int) $company->company_id)
+                ->where('project_information_id', $bidding->getKey())
+                ->latest('updated_at')
+                ->orderByDesc('id')
+                ->first();
+
+            return ['pplDraftBidding' => $bidding, 'pplPlan' => $plan];
+        }
+
+        if (! Schema::hasColumn('project_financial_plans', 'lot_group_key')) {
+            return [];
+        }
+
+        $project = $bidding->implementationProject;
+        if (! $project || ($project->company_id !== null && (int) $project->company_id !== (int) $company->company_id)) {
+            return [];
+        }
+
+        $awardedLots = $bidding->lots->where('is_awarded', true)
+            ->sort(fn (ProjectLot $left, ProjectLot $right): int => strnatcmp((string) $left->lot_no, (string) $right->lot_no));
+        if ($awardedLots->isEmpty()) {
+            return [];
+        }
+
+        $lotGroupKey = $awardedLots->pluck('lot_no')->map(fn ($lotNumber): string => trim((string) $lotNumber))->implode('|');
+        $plan = ProjectFinancialPlan::query()->forCompany((int) $company->company_id)
+            ->where('project_id', $project->getKey())
+            ->where('lot_group_key', $lotGroupKey)
+            ->first();
+
+        return ['pplProject' => $project, 'pplPlan' => $plan];
     }
 
     public function update(UpdateBiddingRequest $request, ProjectInformation $bidding): RedirectResponse

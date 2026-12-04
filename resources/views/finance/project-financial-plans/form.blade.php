@@ -106,7 +106,7 @@
                         <select id="project_information_id" name="project_information_id" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                             <option value="">No bidding document</option>
                             @foreach ($biddingDocuments as $document)
-                                <option value="{{ $document->id }}" data-abc="{{ $document->approved_budget_contract_abc ?? '' }}" data-contract-amount="{{ $document->contract_amount ?? '' }}" @selected((string) old('project_information_id', $plan->project_information_id ?? '') === (string) $document->id)>{{ $document->project_id }} · {{ $document->project_name }} ({{ $document->status }})</option>
+                                <option value="{{ $document->id }}" data-abc="{{ $document->approved_budget_contract_abc ?? '' }}" data-contract-amount="{{ $document->contract_amount ?? '' }}" @selected((string) old('project_information_id', $plan->project_information_id ?? $selectedBidding?->id ?? '') === (string) $document->id)>{{ $document->project_id }} · {{ $document->project_name }} ({{ $document->status }})</option>
                             @endforeach
                         </select>
                         @error('project_information_id')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror

@@ -399,6 +399,9 @@ class ProjectFinancialPlanController extends Controller
                 'net_sales' => $contractLotReports->sum('net_sales'),
             ];
         }
+        if (($data['inputValues']['bid_discount'] ?? '') === '') {
+            $data['inputValues']['bid_discount'] = (string) $contractRevenueTotal['discount_rate'];
+        }
         $data['contractLotReports'] = $contractLotReports;
         $data['contractRevenueTotal'] = $contractRevenueTotal;
         $data['useLotRevenueTotal'] = $contractLotReports->isNotEmpty() && $contractLotReports->every(fn (array $lotReport): bool => $lotReport['has_source']);

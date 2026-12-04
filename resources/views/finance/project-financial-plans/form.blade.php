@@ -81,73 +81,17 @@
                 <div class="mb-5 flex items-start justify-between gap-4">
                     <div>
                         <h2 class="text-base font-semibold text-slate-950">Plan record</h2>
-                        <p class="mt-1 text-sm text-slate-500">Link an existing project or bidding lot, or keep this as a standalone pre-award plan.</p>
+                        <p class="mt-1 text-sm text-slate-500">Project-linked plans inherit their project and awarded lot group. Standalone drafts are for pre-award work.</p>
                     </div>
                     @if ($isEditing)<span class="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">Next version: {{ (int) $plan->versions()->max('version_number') + 1 }}</span>@endif
                 </div>
-                <div class="grid gap-5 md:grid-cols-2">
-                    <div class="md:col-span-2">
+                <div class="grid gap-4 md:grid-cols-2">
+                    <div>
                         <label for="name" class="mb-1.5 block text-sm font-medium text-slate-700">Plan name <span class="text-rose-600">*</span></label>
                         <input id="name" name="name" required maxlength="255" value="{{ old('name', $plan->name ?? '') }}" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                         @error('name')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
                     </div>
-                    <div class="space-y-1.5">
-                        <label for="project_id" class="block text-sm font-semibold text-slate-800">Implementation project</label>
-                        <div class="relative">
-                        <select id="project_id" name="project_id" class="block w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-11 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-white focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10">
-                            <option value="">Standalone / not linked</option>
-                            @foreach ($projects as $project)
-                                <option value="{{ $project->project_id }}" data-abc="{{ $project->ABC ?? '' }}" data-contract-amount="{{ $project->contract_amount ?? '' }}" @selected((string) old('project_id', $plan->project_id ?? '') === (string) $project->project_id)>{{ $project->project_code }} · {{ $project->project_name }}</option>
-                            @endforeach
-                        </select>
-                        <svg aria-hidden="true" class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </div>
-                        @error('project_id')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="space-y-1.5">
-                        <label for="project_information_id" class="block text-sm font-semibold text-slate-800">Bidding document</label>
-                        <div class="relative">
-                        <select id="project_information_id" name="project_information_id" class="block w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-11 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-white focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10">
-                            <option value="">No bidding document</option>
-                            @foreach ($biddingDocuments as $document)
-                                <option value="{{ $document->id }}" data-abc="{{ $document->approved_budget_contract_abc ?? '' }}" data-contract-amount="{{ $document->contract_amount ?? '' }}" @selected((string) old('project_information_id', $plan->project_information_id ?? $selectedBidding?->id ?? '') === (string) $document->id)>{{ $document->project_id }} · {{ $document->project_name }} ({{ $document->status }})</option>
-                            @endforeach
-                        </select>
-                        <svg aria-hidden="true" class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </div>
-                        @error('project_information_id')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="space-y-1.5">
-                        <label for="lot_id" class="block text-sm font-semibold text-slate-800">Optional bidding lot</label>
-                        <div class="relative">
-                        <select id="lot_id" name="lot_id" class="block w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-11 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-white focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10">
-                            <option value="">No lot selected</option>
-                            @foreach ($lots as $lot)
-                                <option value="{{ $lot->id }}" @selected((string) old('lot_id', $plan->lot_id ?? '') === (string) $lot->id)>{{ $lot->project?->project_name }} · Lot {{ $lot->lot_no }}</option>
-                            @endforeach
-                        </select>
-                        <svg aria-hidden="true" class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </div>
-                        @error('lot_id')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="space-y-1.5">
-                        <label for="ppl_form_id" class="block text-sm font-semibold text-slate-800">Source PPL record</label>
-                        <div class="relative">
-                        <select id="ppl_form_id" name="ppl_form_id" class="block w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 pr-11 text-sm text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-white focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-4 focus:ring-emerald-600/10">
-                            <option value="">No historical PPL source</option>
-                            @foreach ($pplForms as $pplForm)
-                                <option value="{{ $pplForm->id }}" data-abc="{{ $pplForm->abc ?? '' }}" @selected((string) old('ppl_form_id', $plan->ppl_form_id ?? '') === (string) $pplForm->id)>{{ $pplForm->project_code }} / Lot {{ $pplForm->lot_number }} · {{ $pplForm->project_title }}</option>
-                            @endforeach
-                        </select>
-                        <svg aria-hidden="true" class="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 20 20" fill="none"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                        </div>
-                        @error('ppl_form_id')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
-                    </div>
-                    <div class="md:col-span-2 rounded-lg border border-emerald-100 bg-emerald-50 p-4">
-                        <p class="text-sm text-emerald-950">Blank ABC and contract amount fields can be filled from linked records. Bidding values take priority, followed by implementation project values; historical PPL ABC is used when neither provides ABC. Existing entries are kept. Factory cost and rates still need verified project-specific values.</p>
-                        <button type="button" id="populate-linked-financial-inputs" class="mt-3 rounded-lg border border-emerald-700 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-100">Fill blank linked values</button>
-                    </div>
-                    <div class="md:col-span-2">
+                    <div>
                         <label for="change_summary" class="mb-1.5 block text-sm font-medium text-slate-700">Version note</label>
                         <input id="change_summary" name="change_summary" maxlength="255" value="{{ old('change_summary') }}" placeholder="What changed in this draft?" class="w-full rounded-lg border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                     </div>
@@ -253,30 +197,7 @@
         (() => {
             const list = document.getElementById('cost-rows');
             const template = document.getElementById('cost-row-template');
-            const populateButton = document.getElementById('populate-linked-financial-inputs');
             let nextIndex = list.querySelectorAll('[data-cost-row]').length;
-
-            populateButton.addEventListener('click', () => {
-                const biddingOption = document.querySelector('#project_information_id').selectedOptions[0];
-                const projectOption = document.querySelector('#project_id').selectedOptions[0];
-                const pplFormOption = document.querySelector('#ppl_form_id').selectedOptions[0];
-                const sources = {
-                    abc: [biddingOption?.dataset.abc, projectOption?.dataset.abc, pplFormOption?.dataset.abc],
-                    contract_amount: [biddingOption?.dataset.contractAmount, projectOption?.dataset.contractAmount],
-                };
-
-                for (const [key, values] of Object.entries(sources)) {
-                    const input = document.getElementById(`input-${key}`);
-                    if (input.value !== '') {
-                        continue;
-                    }
-
-                    const value = values.find((candidate) => candidate !== undefined && candidate !== '');
-                    if (value !== undefined) {
-                        input.value = value;
-                    }
-                }
-            });
 
             document.getElementById('add-cost-row').addEventListener('click', () => {
                 const row = template.content.firstElementChild.cloneNode(true);

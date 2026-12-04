@@ -181,7 +181,7 @@
                         <div class="text-left sm:text-right"><p class="font-semibold tabular-nums text-slate-900">₱{{ number_format((float) ($version?->calculation_results['ppl'] ?? 0), 2) }}</p><p class="mt-1 text-xs text-slate-500">Projected PPL</p></div>
                     </a>
                 @empty
-                    <div class="px-5 py-12 text-center"><p class="font-semibold text-slate-900">Your plan ledger is ready</p><p class="mt-1 text-sm text-slate-500">Start a standalone estimate or link one to a project or bidding lot.</p><a href="{{ route('finance.plans.create') }}" class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Create your first draft</a></div>
+                    <div class="px-5 py-12 text-center"><p class="font-semibold text-slate-900">Your plan ledger is ready</p><p class="mt-1 text-sm text-slate-500">Start a standalone pre-award estimate, or open an awarded project to create its linked PPL.</p><a href="{{ route('finance.plans.create') }}" class="mt-4 inline-flex rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Create your first draft</a></div>
                 @endforelse
             </div>
         </section>

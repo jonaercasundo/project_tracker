@@ -331,24 +331,7 @@ class ProjectFinancialPlanController extends Controller
     /** @return array<string, mixed> */
     private function formData(): array
     {
-        $companyCode = request()->user()?->currentCompany()?->code;
-        $canLinkMmcRecords = $companyCode === 'MMC';
-        $projectColumns = ['project_id', 'project_name', 'project_code'];
-        foreach (['ABC', 'contract_amount'] as $column) {
-            if (Schema::hasColumn('projects', $column)) {
-                $projectColumns[] = $column;
-            }
-        }
-        $biddingColumns = ['id', 'project_id', 'project_name', 'status', 'approved_budget_contract_abc'];
-        if (Schema::hasColumn('project_information', 'contract_amount')) {
-            $biddingColumns[] = 'contract_amount';
-        }
-
         return [
-            'projects' => $canLinkMmcRecords ? Project::query()->orderBy('project_name')->get($projectColumns) : collect(),
-            'biddingDocuments' => $canLinkMmcRecords ? ProjectInformation::query()->orderBy('project_name')->get($biddingColumns) : collect(),
-            'lots' => $canLinkMmcRecords ? ProjectLot::query()->with('project')->orderBy('lot_no')->get(['id', 'project_id', 'lot_no']) : collect(),
-            'pplForms' => $canLinkMmcRecords ? PplForm::query()->latest('id')->get(['id', 'project_code', 'lot_number', 'project_title', 'abc']) : collect(),
             'factoryCosts' => $this->factoryCosts(),
             'defaultInputs' => [
                 'contract_amount' => '', 'bid_discount' => '', 'abc' => '', 'factory_cost' => '',

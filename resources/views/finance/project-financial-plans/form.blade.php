@@ -168,10 +168,11 @@
                     <h2 class="text-base font-semibold text-slate-950">Revenue and contract</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the ABC and LCB discount to calculate contract amount, output VAT, and net sales.</p>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2" @if ($hasContractLotReports) hidden @endif>
+                @if (! $hasContractLotReports)
+                    <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="input-abc" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $inputFields['abc'][0] }} <span class="text-rose-600">*</span></label>
-                        <input id="input-abc" name="inputs[abc]" type="number" step="0.01" min="0" @required(! $hasContractLotReports) value="{{ $values['abc'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                        <input id="input-abc" name="inputs[abc]" type="number" step="0.01" min="0" required value="{{ $values['abc'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                         @error('inputs.abc')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                     </div>
                     <div>
@@ -180,6 +181,10 @@
                         @error('inputs.bid_discount')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                     </div>
                 </div>
+                @else
+                    <input id="input-abc" name="inputs[abc]" type="hidden" value="{{ $values['abc'] ?? '' }}">
+                    <input id="input-bid_discount" name="inputs[bid_discount]" type="hidden" value="{{ $values['bid_discount'] ?? '' }}">
+                @endif
                 <div class="mt-5 flex flex-wrap items-end justify-between gap-3">
                     <div @if (! $hasContractLotReports) hidden @endif>
                         <label for="revenue-display-mode" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">Display</label>
@@ -368,9 +373,7 @@
                 lotValues.forEach((lot, lotNumber) => {
                     document.querySelectorAll(`[data-lot-value][data-lot-number="${CSS.escape(lotNumber)}"]`).forEach((cell) => {
                         const lotVat = lot.contract - (lot.contract / (1 + vatRate));
-                        if (cell.dataset.lotValue === 'discount') {
-                            cell.textContent = `${(lot.discountRate * 100).toFixed(2)}%`;
-                        } else if (cell.dataset.lotValue === 'contract') {
+                        if (cell.dataset.lotValue === 'contract') {
                             cell.dataset.contractValue = String(lot.contract);
                             cell.textContent = `\u20b1${formatMoney(lot.contract)}`;
                         } else if (cell.dataset.lotValue === 'vat') {

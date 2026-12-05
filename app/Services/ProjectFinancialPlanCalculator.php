@@ -43,6 +43,7 @@ class ProjectFinancialPlanCalculator
 
         return [
             'net_sales' => 'contract_amount / (1 + sales_vat_rate)',
+            'output_vat' => 'contract_amount - net_sales',
             'factory_cost' => 'sum of project lot item factory costs, sourced from the entered value or an MI factory-cost snapshot',
             'pf1' => 'pf1_rate * contract_amount',
             'pf2' => 'pf2_rate * contract_amount',
@@ -137,6 +138,7 @@ class ProjectFinancialPlanCalculator
             'contract_amount' => $this->money($contractAmount),
             'abc' => $this->money($abc),
             'net_sales' => $this->money($netSales),
+            'output_vat' => $this->money($contractAmount->minus($netSales->toScale(2, RoundingMode::HALF_UP))),
             'factory_cost' => $this->money($costs['factory_cost']),
             'costs' => $this->moneyMap($costs),
             'total_cost_of_sales' => $this->money($totalCostOfSales),

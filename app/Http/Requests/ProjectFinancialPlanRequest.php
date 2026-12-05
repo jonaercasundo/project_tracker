@@ -21,14 +21,17 @@ abstract class ProjectFinancialPlanRequest extends FormRequest
             'lot_id' => ['nullable', 'integer', 'exists:lots,id'],
             'ppl_form_id' => ['nullable', 'integer', 'exists:ppl_forms,id'],
             'change_summary' => ['nullable', 'string', 'max:255'],
-            'inputs' => ['required', 'array:contract_amount,bid_discount,abc,lot_revenues,factory_cost,pf1_rate,pf2_rate,pf3_rate,ll_commission_rate,interest_dst_rate,shipping_containers,rate_per_container,logistics_rate,warehouse_area,warehouse_rent_per_sqm,warehouse_months,other_expenses_rate,manpower_rate,assembly_rate,rd_rate,facilitation_rate,tax_lawyer_rate,opex_rate,income_tax_rate,incentive_rate,importation_vat_rate,sales_vat_rate,factory_cost_id'],
+            'inputs' => ['required', 'array:contract_amount,bid_discount,bid_discount_percent,abc,lot_revenues,factory_cost,pf1_rate,pf2_rate,pf3_rate,ll_commission_rate,interest_dst_rate,shipping_containers,rate_per_container,logistics_rate,warehouse_area,warehouse_rent_per_sqm,warehouse_months,other_expenses_rate,manpower_rate,assembly_rate,rd_rate,facilitation_rate,tax_lawyer_rate,opex_rate,income_tax_rate,incentive_rate,importation_vat_rate,sales_vat_rate,factory_cost_id'],
             'inputs.lot_revenues' => ['nullable', 'array', 'max:100'],
-            'inputs.lot_revenues.*' => ['array:abc,bid_discount'],
+            'inputs.lot_revenues.*' => ['array:abc,bid_discount,bid_discount_percent,confirmed_contract_amount'],
             'inputs.lot_revenues.*.abc' => ['required', 'numeric', 'min:0', 'max:9999999999999.99'],
-            'inputs.lot_revenues.*.bid_discount' => ['required', 'numeric', 'between:0,1'],
-            'inputs.contract_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99', 'required_without_all:project_information_id,project_id,ppl_form_id,inputs.bid_discount'],
+            'inputs.lot_revenues.*.bid_discount' => ['nullable', 'numeric', 'between:0,1'],
+            'inputs.lot_revenues.*.bid_discount_percent' => ['nullable', 'numeric', 'between:0,100'],
+            'inputs.lot_revenues.*.confirmed_contract_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
+            'inputs.contract_amount' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99', 'required_without_all:project_information_id,project_id,ppl_form_id,inputs.bid_discount,inputs.bid_discount_percent'],
             'inputs.bid_discount' => ['nullable', 'numeric', 'between:0,1'],
-            'inputs.abc' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99', 'required_without_all:project_information_id,project_id,ppl_form_id'],
+            'inputs.bid_discount_percent' => ['nullable', 'numeric', 'between:0,100'],
+            'inputs.abc' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99', 'required_without_all:project_information_id,project_id,ppl_form_id,inputs.lot_revenues'],
             'inputs.factory_cost' => ['required', 'numeric', 'min:0', 'max:9999999999999.99'],
             'inputs.pf1_rate' => ['required', 'numeric', 'between:0,1'],
             'inputs.pf2_rate' => ['required', 'numeric', 'between:0,1'],
@@ -95,6 +98,24 @@ abstract class ProjectFinancialPlanRequest extends FormRequest
     public function after(): array
     {
         return [function ($validator): void {
+            $inputs = $this->input('inputs', []);
+            $inputs = is_array($inputs) ? $inputs : [];
+            if (isset($inputs['bid_discount'], $inputs['bid_discount_percent'])) {
+                $validator->errors()->add('inputs.bid_discount_percent', 'Enter the discount once as a percentage.');
+            }
+
+            foreach ($inputs['lot_revenues'] ?? [] as $lotNumber => $lotRevenue) {
+                if (! is_array($lotRevenue)) {
+                    continue;
+                }
+
+                if (isset($lotRevenue['bid_discount'], $lotRevenue['bid_discount_percent'])) {
+                    $validator->errors()->add("inputs.lot_revenues.{$lotNumber}.bid_discount_percent", 'Enter the discount once as a percentage.');
+                } elseif (! isset($lotRevenue['bid_discount']) && ! isset($lotRevenue['bid_discount_percent'])) {
+                    $validator->errors()->add("inputs.lot_revenues.{$lotNumber}.bid_discount_percent", 'Enter the LCB discount percentage.');
+                }
+            }
+
             $lotId = $this->input('lot_id');
             $projectInformationId = $this->input('project_information_id');
 

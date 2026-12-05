@@ -204,7 +204,7 @@ class ProjectFinancialPlanController extends Controller
 
             fwrite($output, "\xEF\xBB\xBF");
             fputcsv($output, [
-                'Project', 'Lot', 'Revenue year', 'Status', 'ABC', 'Contract amount', 'Net sales',
+                'Project', 'Lot', 'Revenue year', 'Status', 'ABC', 'Contract amount', 'Output VAT', 'Net sales',
                 'Factory cost', 'Total cost of sales', 'Operating expenses', 'Gross profit', 'Gross margin', 'Net profit after tax', 'Projected PPL',
                 'Net margin', 'Version', 'Project ID', 'Bidding ID', 'PPL Form ID',
             ]);
@@ -214,6 +214,11 @@ class ProjectFinancialPlanController extends Controller
                     $version = $plan->latestVersion;
                     $results = $version?->calculation_results ?? [];
                     $fputCsv = fn (mixed $value): mixed => is_string($value) ? $this->safeCsvValue($value) : $value;
+                    $outputVat = isset($results['output_vat'])
+                        ? $results['output_vat']
+                        : (isset($results['contract_amount'], $results['net_sales'])
+                            ? (string) BigDecimal::of((string) $results['contract_amount'])->minus((string) $results['net_sales'])->toScale(2, RoundingMode::HALF_UP)
+                            : '');
 
                     $project = $plan->ppl_form_id !== null
                         ? ($hasSourceLinks ? $plan->pplForm?->sourceLink?->project : null)
@@ -223,7 +228,7 @@ class ProjectFinancialPlanController extends Controller
                         $plan->lot?->lot_no ?? $plan->pplForm?->lot_number,
                         $plan->revenue_year ?? $plan->pplForm?->year_of_revenue_recognition ?? data_get($version?->input_data, 'workbook_import.revenue_year'),
                         $fputCsv($project?->status ?? 'Unlinked'),
-                        $results['abc'] ?? '', $results['contract_amount'] ?? '', $results['net_sales'] ?? '',
+                        $results['abc'] ?? '', $results['contract_amount'] ?? '', $outputVat, $results['net_sales'] ?? '',
                         $results['factory_cost'] ?? '', $results['total_cost_of_sales'] ?? '', $results['opex'] ?? '',
                         $results['gross_profit'] ?? '', $results['gpm'] ?? '',
                         $results['net_profit_after_tax'] ?? '', $results['ppl'] ?? '', $results['npm'] ?? '',

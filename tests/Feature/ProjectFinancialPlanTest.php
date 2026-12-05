@@ -203,6 +203,109 @@ it('saves per-lot ABC and discounts and calculates the combined contract total',
         ->and($version->calculation_results['contract_amount'])->toBe('130.00');
 });
 
+it('accepts percentage discounts and preserves confirmed per-lot Excel contract amounts', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $bidding = ProjectInformation::query()->create([
+        'project_id' => '502698', 'project_code' => 'SME2', 'project_name' => 'SME2 award',
+        'reference_no' => 'PH-502698', 'procuring_entity' => 'Department of Education',
+        'approved_budget_contract_abc' => '595782408.27', 'contract_amount' => '557856078.56', 'status' => 'Awarded',
+    ]);
+    $project = Project::query()->create([
+        'project_information_id' => $bidding->id, 'ref_no' => 'PH-502698', 'project_code' => 'SME2',
+        'project_name' => 'SME2 award', 'agency' => 'Department of Education', 'contract_amount' => '557856078.56',
+        'ABC' => '595782408.27', 'status' => 'Pending',
+    ]);
+    foreach (['2', '9', '11'] as $lotNumber) {
+        ProjectLot::query()->create(['project_id' => $bidding->id, 'lot_no' => $lotNumber, 'is_awarded' => true]);
+    }
+
+    $this->post(route('finance.projects.ppl.create', $project))->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+    $payload = financialPlanPayload([
+        'project_id' => $project->project_id,
+        'project_information_id' => $bidding->id,
+        'inputs' => [
+            'lot_revenues' => [
+                '2' => ['abc' => '157751301.52', 'bid_discount_percent' => '10.10', 'confirmed_contract_amount' => '141821425.55'],
+                '9' => ['abc' => '188467107.19', 'bid_discount_percent' => '1.01', 'confirmed_contract_amount' => '186633159.99'],
+                '11' => ['abc' => '249563999.56', 'bid_discount_percent' => '8.08', 'confirmed_contract_amount' => '229401493.02'],
+            ],
+        ],
+    ]);
+
+    $this->put(route('finance.plans.update', $plan), $payload)->assertRedirect()->assertSessionHasNoErrors();
+
+    $version = $plan->fresh()->latestVersion;
+    expect($version->input_data['inputs']['lot_revenues']['2']['bid_discount'])->toBe('0.101')
+        ->and($version->input_data['inputs']['lot_revenues']['9']['bid_discount'])->toBe('0.0101')
+        ->and($version->input_data['inputs']['lot_revenues']['11']['bid_discount'])->toBe('0.0808')
+        ->and($version->input_data['inputs']['contract_amount'])->toBe('557856078.56')
+        ->and($version->input_data['revenue_totals'])->toMatchArray([
+            'contract_amount' => '557856078.56',
+            'output_vat' => '59770294.13',
+            'net_sales' => '498085784.43',
+        ])
+        ->and($version->calculation_results['output_vat'])->toBe('59770294.13')
+        ->and($version->calculation_results['net_sales'])->toBe('498085784.43');
+
+    $this->get(route('finance.plans.edit', $plan))
+        ->assertSee('value="10.10"', false)
+        ->assertSee('value="1.01"', false)
+        ->assertSee('value="8.08"', false)
+        ->assertSee('value="141821425.55"', false)
+        ->assertSee('value="186633159.99"', false)
+        ->assertSee('value="229401493.02"', false);
+});
+
+it('converts a standalone discount percentage once before estimating the contract amount', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['inputs' => [
+        'abc' => '1000.00',
+        'contract_amount' => '',
+        'bid_discount_percent' => '10.10',
+    ]]);
+
+    $this->post(route('finance.plans.store'), $payload)->assertRedirect();
+
+    $plan = ProjectFinancialPlan::query()->sole();
+    $inputs = $plan->latestVersion->input_data['inputs'];
+    expect($inputs['bid_discount'])->toBe('0.101')
+        ->and($inputs)->not->toHaveKey('bid_discount_percent')
+        ->and($inputs['contract_amount'])->toBe('899.00');
+
+    $this->get(route('finance.plans.edit', $plan))->assertSee('value="10.10"', false);
+});
+
+it('uses a percentage discount to estimate a lot contract amount when no confirmed amount is entered', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['inputs' => [
+        'lot_revenues' => [
+            '2' => ['abc' => '100000.00', 'bid_discount_percent' => '10.10'],
+        ],
+    ]]);
+
+    $this->post(route('finance.plans.store'), $payload)->assertRedirect();
+
+    $version = ProjectFinancialPlan::query()->sole()->latestVersion;
+    expect($version->input_data['inputs']['lot_revenues']['2']['contract_amount'] ?? null)->toBeNull()
+        ->and($version->input_data['inputs']['contract_amount'])->toBe('89900.00')
+        ->and($version->input_data['revenue_totals'])->toMatchArray([
+            'contract_amount' => '89900.00',
+            'output_vat' => '9632.14',
+            'net_sales' => '80267.86',
+        ]);
+});
+
+it('rejects a discount percentage above one hundred', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['inputs' => ['bid_discount_percent' => '100.01']]);
+
+    $this->post(route('finance.plans.store'), $payload)
+        ->assertSessionHasErrors('inputs.bid_discount_percent');
+
+    expect(ProjectFinancialPlan::query()->count())->toBe(0);
+});
+
 it('rejects custom costs assigned outside the seven expense groups', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $payload = financialPlanPayload(['cost_items' => [[
@@ -1225,6 +1328,7 @@ it('exports the MMC monitoring report with saved calculations version and source
         ->and($row['Revenue year'])->toBe('2026')
         ->and($row['ABC'])->toBe('120000.00')
         ->and($row['Contract amount'])->toBe('112000.00')
+        ->and($row['Output VAT'])->toBe('12000.00')
         ->and($row['Net sales'])->toBe('100000.00')
         ->and($row['Factory cost'])->toBe('50000.00')
         ->and($row['Operating expenses'])->toBe('0.00')

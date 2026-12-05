@@ -154,13 +154,60 @@ class ProjectFinancialPlanService
     {
         $inputs = array_replace(self::INPUT_DEFAULTS, Arr::except($data['inputs'], ['factory_cost_id']));
         $lotRevenues = $inputs['lot_revenues'] ?? [];
+        if (array_key_exists('bid_discount_percent', $inputs)) {
+            if ($inputs['bid_discount_percent'] !== null && $inputs['bid_discount_percent'] !== '') {
+                $inputs['bid_discount'] = $this->discountFraction($inputs['bid_discount_percent']);
+            }
+            unset($inputs['bid_discount_percent']);
+        }
+        foreach ($lotRevenues as &$lotRevenue) {
+            if (array_key_exists('bid_discount_percent', $lotRevenue)) {
+                if ($lotRevenue['bid_discount_percent'] !== null && $lotRevenue['bid_discount_percent'] !== '') {
+                    $lotRevenue['bid_discount'] = $this->discountFraction($lotRevenue['bid_discount_percent']);
+                }
+                unset($lotRevenue['bid_discount_percent']);
+            }
+        }
+        unset($lotRevenue);
         if ($lotRevenues !== []) {
-            $abcTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc']);
-            $discountTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc'] * (float) $lot['bid_discount']);
-            $contractTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc'] * (1 - (float) $lot['bid_discount']));
-            $inputs['abc'] = number_format($abcTotal, 2, '.', '');
-            $inputs['bid_discount'] = $abcTotal > 0 ? number_format($discountTotal / $abcTotal, 6, '.', '') : '0';
-            $inputs['contract_amount'] = number_format($contractTotal, 2, '.', '');
+            $inputs['lot_revenues'] = $lotRevenues;
+        }
+
+        $revenueTotals = null;
+        if ($lotRevenues !== []) {
+            $abcTotal = BigDecimal::zero();
+            $discountTotal = BigDecimal::zero();
+            $contractTotal = BigDecimal::zero();
+            $netSalesTotal = BigDecimal::zero();
+            $outputVatTotal = BigDecimal::zero();
+            $vatDivisor = BigDecimal::one()->plus((string) ($inputs['sales_vat_rate'] ?? '0.12'));
+
+            foreach ($lotRevenues as $lotRevenue) {
+                $lotAbc = BigDecimal::of((string) $lotRevenue['abc'])->toScale(2, RoundingMode::HALF_UP);
+                $discountRate = BigDecimal::of((string) ($lotRevenue['bid_discount'] ?? '0'));
+                $discountTotal = $discountTotal->plus($lotAbc->multipliedBy($discountRate));
+                $abcTotal = $abcTotal->plus($lotAbc);
+                $confirmedContract = $lotRevenue['confirmed_contract_amount'] ?? null;
+                $lotContract = $confirmedContract !== null && $confirmedContract !== ''
+                    ? BigDecimal::of((string) $confirmedContract)->toScale(2, RoundingMode::HALF_UP)
+                    : $lotAbc->multipliedBy(BigDecimal::one()->minus($discountRate))->toScale(2, RoundingMode::HALF_UP);
+                $lotNetSales = $lotContract->dividedBy($vatDivisor, 2, RoundingMode::HALF_UP);
+                $lotOutputVat = $lotContract->minus($lotNetSales);
+                $contractTotal = $contractTotal->plus($lotContract);
+                $netSalesTotal = $netSalesTotal->plus($lotNetSales);
+                $outputVatTotal = $outputVatTotal->plus($lotOutputVat);
+            }
+
+            $inputs['abc'] = (string) $abcTotal->toScale(2, RoundingMode::HALF_UP);
+            $inputs['bid_discount'] = $abcTotal->isGreaterThan('0')
+                ? (string) $discountTotal->dividedBy($abcTotal, 6, RoundingMode::HALF_UP)
+                : '0';
+            $inputs['contract_amount'] = (string) $contractTotal->toScale(2, RoundingMode::HALF_UP);
+            $revenueTotals = [
+                'contract_amount' => $inputs['contract_amount'],
+                'output_vat' => (string) $outputVatTotal->toScale(2, RoundingMode::HALF_UP),
+                'net_sales' => (string) $netSalesTotal->toScale(2, RoundingMode::HALF_UP),
+            ];
         }
         [$inputs, $pplForm, $sourceMapping] = $this->populateKnownSourceInputs($inputs, $data);
         if (($inputs['contract_amount'] ?? '') === '' && ($inputs['bid_discount'] ?? '') !== '' && ($inputs['abc'] ?? '') !== '') {
@@ -197,6 +244,10 @@ class ProjectFinancialPlanService
         unset($cost);
         $formulaManifest = $this->calculator->formulaManifest($companyCode);
         $results = $this->calculator->calculate($companyCode, $inputs, $assumptions, $additionalCosts);
+        if ($revenueTotals !== null) {
+            $results['net_sales'] = $revenueTotals['net_sales'];
+            $results['output_vat'] = $revenueTotals['output_vat'];
+        }
         $factoryCostSnapshot = $this->factoryCostSnapshot($inputs, $data);
 
         $version = $plan->versions()->create([
@@ -205,6 +256,7 @@ class ProjectFinancialPlanService
             'change_summary' => $data['change_summary'] ?? ($versionNumber === 1 ? 'Initial financial draft' : 'Updated financial draft'),
             'input_data' => [
                 'inputs' => $inputs,
+                'revenue_totals' => $revenueTotals,
                 'actual_inputs' => $data['actual_inputs'] ?? [],
                 'actual_summary' => $this->actualSummary($data['actual_inputs'] ?? []),
                 'linked_award' => $data['linked_award'] ?? null,
@@ -455,5 +507,12 @@ class ProjectFinancialPlanService
             'factory_cost' => $inputs['factory_cost'],
             'currency' => 'PHP',
         ];
+    }
+
+    private function discountFraction(string|int|float $percentage): string
+    {
+        return (string) BigDecimal::of((string) $percentage)
+            ->dividedBy('100', 8, RoundingMode::HALF_UP)
+            ->stripTrailingZeros();
     }
 }

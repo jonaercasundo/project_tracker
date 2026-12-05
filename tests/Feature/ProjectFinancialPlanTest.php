@@ -320,33 +320,69 @@ it('rejects custom costs assigned outside the seven expense groups', function ()
     expect(ProjectFinancialPlan::query()->count())->toBe(0);
 });
 
-it('renders the requested seven expense groups on the financial plan form', function () {
+it('renders the spreadsheet-style cost of sales form with the existing required inputs', function () {
     $this->signInBiddingUser('finance', 'MMC');
 
     $response = $this->get(route('finance.plans.create'));
 
     foreach ([
-        'Factory Cost',
-        'Shipping Cost',
-        'Warehouse Cost',
-        'PF Cost',
-        'Operational Expenses',
-        'Tax',
-        'Other Expenses',
+        'Cost of Sales',
+        'Cost of Goods',
+        'PF1',
+        'Logistics (Door to Door)',
+        'Shipping / Brokerage',
+        'Interest',
+        'R&D (samples, courier cost)',
+        'Warehouse Rental',
+        'Business Permit / Municipal Tax',
+        'Performance Bond',
+        'Goods Insurance',
+        'Assembly / Service Center',
+        'Total Cost of Sales',
     ] as $expenseGroup) {
         $response->assertSee($expenseGroup);
     }
+
+    $response->assertSee('name="inputs[factory_cost]"', false)
+        ->assertSee('name="inputs[pf1_rate]"', false)
+        ->assertSee('name="assumptions[municipal_first_rate]"', false)
+        ->assertSee('required', false);
 });
 
-it('hides PPL financial inputs while revising a draft and retains the saved required values', function () {
+it('keeps saved financial inputs editable in the cost of sales table while revising a draft', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
     $plan = ProjectFinancialPlan::query()->sole();
 
     $this->get(route('finance.plans.edit', $plan))
-        ->assertDontSee('PPL financial inputs')
-        ->assertSee('type="hidden" name="inputs[factory_cost]" value="50000.00"', false)
-        ->assertSee('type="hidden" name="inputs[pf1_rate]" value="0.01"', false);
+        ->assertSee('Cost of Sales')
+        ->assertSee('name="inputs[factory_cost]"', false)
+        ->assertSee('value="50000.00"', false)
+        ->assertSee('name="inputs[pf1_rate]"', false)
+        ->assertSee('value="0.01"', false);
+});
+
+it('saves only revenue fields while preserving the other financial inputs', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+
+    $this->put(route('finance.plans.revenue.update', $plan), [
+        'inputs' => [
+            'abc' => '200000.00',
+            'bid_discount_percent' => '5.00',
+            'contract_amount' => '190000.00',
+        ],
+    ])->assertRedirect(route('finance.plans.edit', $plan));
+
+    $latestVersion = $plan->fresh()->latestVersion;
+    expect($plan->fresh()->versions()->count())->toBe(2)
+        ->and($latestVersion->input_data['inputs']['abc'])->toBe('200000.00')
+        ->and($latestVersion->input_data['inputs']['bid_discount'])->toBe('0.05')
+        ->and($latestVersion->input_data['inputs']['contract_amount'])->toBe('190000.00')
+        ->and($latestVersion->input_data['inputs']['factory_cost'])->toBe('50000.00')
+        ->and($latestVersion->input_data['inputs']['pf1_rate'])->toBe('0.01')
+        ->and($latestVersion->calculation_results['costs']['factory_cost'])->toBe('50000.00');
 });
 
 it('requires explicit project-specific financial rates instead of assuming missing values are zero', function () {

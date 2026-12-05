@@ -659,6 +659,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         Route::put('/finance/plans/{financialPlan}', [ProjectFinancialPlanController::class, 'update'])
             ->whereNumber('financialPlan')
             ->name('finance.plans.update');
+        Route::put('/finance/plans/{financialPlan}/revenue', [ProjectFinancialPlanController::class, 'updateRevenue'])
+            ->whereNumber('financialPlan')
+            ->name('finance.plans.revenue.update');
         Route::get('/finance/plans/{financialPlan}', [ProjectFinancialPlanController::class, 'show'])
             ->whereNumber('financialPlan')
             ->name('finance.plans.show');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreProjectFinancialPlanRequest;
 use App\Http\Requests\UpdateProjectFinancialPlanRequest;
+use App\Http\Requests\UpdateProjectFinancialPlanRevenueRequest;
 use App\Models\MI_Product_Factory_Cost;
 use App\Models\PplForm;
 use App\Models\Project;
@@ -378,6 +379,8 @@ class ProjectFinancialPlanController extends Controller
                 'vat_rate' => $vatRate,
                 'output_vat' => $contract - $netSales,
                 'net_sales' => $netSales,
+                'costs' => $sourceResults['costs'] ?? [],
+                'total_cost_of_sales' => $sourceResults['total_cost_of_sales'] ?? null,
             ]);
         }
         $contractRevenueTotal = [
@@ -420,6 +423,34 @@ class ProjectFinancialPlanController extends Controller
         $updated = $service->update($plan, $request->validated(), $request->user(), $this->currentCompanyId());
 
         return redirect()->route('finance.plans.show', $updated)->with('success', 'A new financial draft version was saved.');
+    }
+
+    public function updateRevenue(UpdateProjectFinancialPlanRevenueRequest $request, ProjectFinancialPlan $financialPlan, ProjectFinancialPlanService $service): RedirectResponse
+    {
+        $plan = $this->scopedPlan($financialPlan)->load('latestVersion');
+        $version = $plan->latestVersion;
+        abort_unless($version !== null, 409, 'Save the financial draft before updating its revenue section.');
+
+        $storedInputData = $version->input_data ?? [];
+        $inputs = array_replace($storedInputData['inputs'] ?? [], $request->validated()['inputs'] ?? []);
+        $data = [
+            'name' => $plan->name,
+            'project_id' => $plan->project_id,
+            'project_information_id' => $plan->project_information_id,
+            'lot_id' => $plan->lot_id,
+            'ppl_form_id' => $plan->ppl_form_id,
+            'inputs' => $inputs,
+            'assumptions' => $version->assumptions_snapshot['rates'] ?? [],
+            'cost_items' => $storedInputData['additional_cost_items'] ?? [],
+            'actual_inputs' => $storedInputData['actual_inputs'] ?? [],
+            'linked_award' => $storedInputData['linked_award'] ?? null,
+            'reconciliation_alert' => $storedInputData['reconciliation_alert'] ?? null,
+            'change_summary' => 'Revenue section updated',
+        ];
+
+        $service->update($plan, $data, $request->user(), $this->currentCompanyId());
+
+        return redirect()->route('finance.plans.edit', $plan)->with('success', 'Revenue section saved as a new version.');
     }
 
     public function destroy(Request $request, ProjectFinancialPlan $financialPlan): RedirectResponse

@@ -234,7 +234,18 @@
                 </div>
             </section>
 
-            <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+            @if ($isEditing)
+                @foreach ($financialFieldGroups as $group)
+                    @foreach ($group['input_keys'] as $key)
+                        <input type="hidden" name="inputs[{{ $key }}]" value="{{ $values[$key] ?? '' }}">
+                    @endforeach
+                    @foreach ($group['assumption_keys'] as $key)
+                        <input type="hidden" name="assumptions[{{ $key }}]" value="{{ $rates[$key] ?? '' }}">
+                    @endforeach
+                @endforeach
+                <input type="hidden" name="inputs[factory_cost_id]" value="{{ $values['factory_cost_id'] ?? '' }}">
+            @else
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-5">
                     <h2 class="text-base font-semibold text-slate-950">PPL financial inputs</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the project-specific values from its PPL form. Rates are fractions (0.05 means 5%). Use 0 only when Finance confirms an item does not apply; project-specific rates are not prefilled.</p>
@@ -279,7 +290,8 @@
                         </div>
                     @endforeach
                 </div>
-            </section>
+                </section>
+            @endif
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

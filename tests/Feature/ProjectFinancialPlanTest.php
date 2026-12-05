@@ -338,6 +338,17 @@ it('renders the requested seven expense groups on the financial plan form', func
     }
 });
 
+it('hides PPL financial inputs while revising a draft and retains the saved required values', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+
+    $this->get(route('finance.plans.edit', $plan))
+        ->assertDontSee('PPL financial inputs')
+        ->assertSee('type="hidden" name="inputs[factory_cost]" value="50000.00"', false)
+        ->assertSee('type="hidden" name="inputs[pf1_rate]" value="0.01"', false);
+});
+
 it('requires explicit project-specific financial rates instead of assuming missing values are zero', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $payload = financialPlanPayload();

@@ -372,6 +372,7 @@ class ProjectFinancialPlanController extends Controller
                 'project_title' => $form?->project_title,
                 'project_id_no' => $form?->project_id_no,
                 'region' => $form?->region ?? $plan->bidding?->lots->firstWhere('lot_no', $lotNumber)?->region ?? '',
+                'warehouse_location' => $form?->warehouse_location ?? '',
                 'abc' => $abc,
                 'discount_rate' => $discountRate,
                 'discount_amount' => round($abc * $discountRate, 2),
@@ -381,6 +382,19 @@ class ProjectFinancialPlanController extends Controller
                 'net_sales' => $netSales,
                 'costs' => $sourceResults['costs'] ?? [],
                 'total_cost_of_sales' => $sourceResults['total_cost_of_sales'] ?? null,
+                'results' => $sourceResults,
+                'inputs' => $sourceInputs,
+                'timeline_financing_source' => [
+                    'bid_opening_date' => $form?->bid_opening?->format('Y-m-d'),
+                    'noa_months' => $form?->noa_months,
+                    'ntp_months' => $form?->ntp_months,
+                    'delivery_period_days' => $form?->delivery_period,
+                    'production_lead_time_days' => $form?->production_lead_time,
+                    'collection_period_days' => $form?->collection_period,
+                    'forex_rate' => $form?->forex,
+                    'interest_rate_per_annum_percent' => $form?->interest_rate_dst_per_annum,
+                    'project_interest_rate_percent' => $form?->interest_rate_dst,
+                ],
             ]);
         }
         $contractRevenueTotal = [
@@ -440,6 +454,7 @@ class ProjectFinancialPlanController extends Controller
             'lot_id' => $plan->lot_id,
             'ppl_form_id' => $plan->ppl_form_id,
             'inputs' => $inputs,
+            'timeline_financing' => $storedInputData['timeline_financing'] ?? [],
             'assumptions' => $version->assumptions_snapshot['rates'] ?? [],
             'cost_items' => $storedInputData['additional_cost_items'] ?? [],
             'actual_inputs' => $storedInputData['actual_inputs'] ?? [],

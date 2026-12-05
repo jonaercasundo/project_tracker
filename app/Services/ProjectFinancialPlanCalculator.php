@@ -18,13 +18,16 @@ class ProjectFinancialPlanCalculator
         'bond_lgt_rate' => '0.002',
         'bond_notarial_fee' => '700',
         'bond_service_fee' => '1150',
+        'marine_sum_insured_rate' => '1',
         'marine_premium_rate' => '0.00125',
         'marine_dst_rate' => '0.125',
         'marine_lgt_rate' => '0.002',
+        'fire_sum_insured_rate' => '1',
         'fire_premium_rate' => '0.0008',
         'fire_dst_rate' => '0.125',
         'fire_tax_rate' => '0.02',
         'fire_lgt_rate' => '0.002',
+        'inland_sum_insured_rate' => '1',
         'inland_premium_rate' => '0.0015',
         'inland_dst_rate' => '0.125',
         'inland_lgt_rate' => '0.002',
@@ -61,7 +64,7 @@ class ProjectFinancialPlanCalculator
             'tax_lawyer_allowance' => 'tax_lawyer_rate * '.$taxLawyerBase,
             'municipal_tax' => '((min(net_sales, 400000) * first_tier_rate) + (max(net_sales - 400000, 0) * excess_rate)) * (1 + RRDM_rate)',
             'performance_bond' => '(contract_amount * bondable_rate * premium_rate * (1 + DST_rate + LGT_rate)) + notarial_fee + service_fee',
-            'goods_insurance' => 'factory_cost * (marine_rate + fire_rate + inland_marine_rate)',
+            'goods_insurance' => 'factory_cost * (marine_sum_insured_rate * marine_rate + fire_sum_insured_rate * fire_rate + inland_sum_insured_rate * inland_marine_rate)',
             'total_cost_of_sales' => 'factory_cost + PF1 + PF2 + PF3 + LL_commission + interest_DST + shipping + logistics + warehouse + other_costs + municipal_tax + bond + goods_insurance',
             'gross_profit' => 'net_sales - total_cost_of_sales',
             'gpm' => 'gross_profit / net_sales; null when net_sales is zero',
@@ -72,6 +75,12 @@ class ProjectFinancialPlanCalculator
             'PPL' => 'net_profit_after_tax - incentive',
             'NPM' => 'PPL / net_sales; null when net_sales is zero',
             'importation_vat' => 'factory_cost * importation_vat_rate',
+            'representation_expense_limit' => 'net_sales * 0.005',
+            'taxable_income' => 'net_profit_before_tax + representation_expense_limit',
+            'tax_due' => 'max(taxable_income, 0) * 0.25',
+            'bir_benchmark' => 'net_sales * 0.02',
+            'additional_loaded_factory_cost_to_hit_bir_benchmark' => 'max(taxable_income - (bir_benchmark / 0.25), 0)',
+            'additional_loaded_factory_cost_rate' => 'additional_loaded_factory_cost_to_hit_bir_benchmark / factory_cost; null when factory_cost is zero',
             'working_capital_needed' => 'total_cost_of_sales - municipal_tax',
             'additional_costs' => 'sum of individually recorded additional cost lines',
         ];
@@ -133,6 +142,15 @@ class ProjectFinancialPlanCalculator
         $incentive = $netProfitAfterTax->isNegative() ? BigDecimal::zero() : $this->multiply($netProfitAfterTax, $inputs['incentive_rate'] ?? 0);
         $ppl = $netProfitAfterTax->minus($incentive);
         $importationVat = $this->multiply($factoryCost, $inputs['importation_vat_rate'] ?? '0.13');
+        $representationExpenseLimit = $this->multiply($netSales, '0.005');
+        $taxableIncome = $netProfitBeforeTax->plus($representationExpenseLimit);
+        $taxDue = $taxableIncome->isNegative() ? BigDecimal::zero() : $this->multiply($taxableIncome, '0.25');
+        $birBenchmark = $this->multiply($netSales, '0.02');
+        $benchmarkTaxableIncome = $birBenchmark->dividedBy('0.25', 8, RoundingMode::HALF_UP);
+        $additionalLoadedFactoryCost = $taxableIncome->minus($benchmarkTaxableIncome);
+        if ($additionalLoadedFactoryCost->isNegative()) {
+            $additionalLoadedFactoryCost = BigDecimal::zero();
+        }
 
         $results = [
             'contract_amount' => $this->money($contractAmount),
@@ -152,6 +170,12 @@ class ProjectFinancialPlanCalculator
             'ppl' => $this->money($ppl),
             'npm' => $this->ratio($ppl, $netSales),
             'importation_vat' => $this->money($importationVat),
+            'representation_expense_limit' => $this->money($representationExpenseLimit),
+            'taxable_income' => $this->money($taxableIncome),
+            'tax_due' => $this->money($taxDue),
+            'bir_benchmark' => $this->money($birBenchmark),
+            'additional_loaded_factory_cost_to_hit_bir_benchmark' => $this->money($additionalLoadedFactoryCost),
+            'additional_loaded_factory_cost_rate' => $this->ratio($additionalLoadedFactoryCost, $factoryCost),
             'working_capital_needed' => $this->money($totalCostOfSales->minus($costs['municipal_tax'])),
         ];
 
@@ -183,9 +207,12 @@ class ProjectFinancialPlanCalculator
     /** @param array<string, BigDecimal> $rates */
     private function goodsInsurance(BigDecimal $factoryCost, array $rates): BigDecimal
     {
-        $marine = $this->insuranceRate($rates['marine_premium_rate'], $rates['marine_dst_rate'], $rates['marine_lgt_rate']);
-        $fire = $this->insuranceRate($rates['fire_premium_rate'], $rates['fire_dst_rate'], $rates['fire_lgt_rate'], $rates['fire_tax_rate']);
-        $inland = $this->insuranceRate($rates['inland_premium_rate'], $rates['inland_dst_rate'], $rates['inland_lgt_rate']);
+        $marinePremium = $this->decimal($rates['marine_sum_insured_rate'])->multipliedBy($this->decimal($rates['marine_premium_rate']));
+        $firePremium = $this->decimal($rates['fire_sum_insured_rate'])->multipliedBy($this->decimal($rates['fire_premium_rate']));
+        $inlandPremium = $this->decimal($rates['inland_sum_insured_rate'])->multipliedBy($this->decimal($rates['inland_premium_rate']));
+        $marine = $this->insuranceRate($marinePremium, $rates['marine_dst_rate'], $rates['marine_lgt_rate']);
+        $fire = $this->insuranceRate($firePremium, $rates['fire_dst_rate'], $rates['fire_lgt_rate'], $rates['fire_tax_rate']);
+        $inland = $this->insuranceRate($inlandPremium, $rates['inland_dst_rate'], $rates['inland_lgt_rate']);
 
         return $factoryCost->multipliedBy($marine->plus($fire)->plus($inland));
     }

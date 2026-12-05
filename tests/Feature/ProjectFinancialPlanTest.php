@@ -87,7 +87,12 @@ it('calculates workbook PPL outputs with safe zero-sales margins and the correct
         ->and($results['gross_profit'])->toBe('45430.89')
         ->and($results['gpm'])->toBe('0.45430888')
         ->and($results['costs']['goods_insurance'])->toBe('200.84')
-        ->and($results['importation_vat'])->toBe('6500.00');
+        ->and($results['importation_vat'])->toBe('6500.00')
+        ->and($results['representation_expense_limit'])->toBe('500.00')
+        ->and($results['taxable_income'])->toBe('45930.89')
+        ->and($results['tax_due'])->toBe('11482.72')
+        ->and($results['bir_benchmark'])->toBe('2000.00')
+        ->and($results['additional_loaded_factory_cost_to_hit_bir_benchmark'])->toBe('37930.89');
 
     $zeroSales = app(ProjectFinancialPlanCalculator::class)->calculate('MMC', [
         'contract_amount' => '0', 'abc' => '0', 'factory_cost' => '0',
@@ -119,6 +124,21 @@ it('calculates the tax lawyer allowance from ABC when ABC differs from net sales
 
     expect(fn () => app(ProjectFinancialPlanCalculator::class)->calculate('UNKNOWN', []))
         ->toThrow(InvalidArgumentException::class);
+});
+
+it('applies the configured insurance sum-insured percentage to COGS', function () {
+    $assumptions = app(ProjectFinancialPlanCalculator::class)->defaultAssumptions();
+    $assumptions['marine_sum_insured_rate'] = '0.5';
+    $assumptions['fire_sum_insured_rate'] = '0';
+    $assumptions['inland_sum_insured_rate'] = '0';
+
+    $results = app(ProjectFinancialPlanCalculator::class)->calculate('MMC', [
+        'contract_amount' => '0',
+        'abc' => '0',
+        'factory_cost' => '100000',
+    ], $assumptions);
+
+    expect($results['costs']['goods_insurance'])->toBe('70.44');
 });
 
 it('uses the workbook bases for every PPL expense and profitability measure', function () {
@@ -327,10 +347,14 @@ it('renders the spreadsheet-style cost of sales form with the existing required 
 
     foreach ([
         'Cost of Sales',
-        'Cost of Goods',
+        'Cost of Goods — Factory Cost',
+        'Direct Costs',
+        'Logistics',
+        'Warehouse Location',
         'PF1',
-        'Logistics (Door to Door)',
+        'Logistics (Door-to-Door)',
         'Shipping / Brokerage',
+        'Production Costs',
         'Interest',
         'R&D (samples, courier cost)',
         'Warehouse Rental',
@@ -339,13 +363,55 @@ it('renders the spreadsheet-style cost of sales form with the existing required 
         'Goods Insurance',
         'Assembly / Service Center',
         'Total Cost of Sales',
+        'Working Capital / Interest Expense',
+        'Estimated Net Interest Expense',
+        'Assumptions and Rates',
+        'All rates are applied per lot on the respective base amount.',
+        'Bondable Amount',
+        'Documentary Stamp Tax',
+        'Local Government Tax',
+        'Notarial Fee',
+        'Service Fee',
+        'Marine Cargo Insurance',
+        'Sum Insured',
+        'Fire Insurance',
+        'Inland Marine Insurance',
+        'On first ₱400,000 of Net Sales',
+        'On excess over ₱400,000',
+        'RRDM Fee',
     ] as $expenseGroup) {
         $response->assertSee($expenseGroup);
     }
 
+    foreach ([
+        'Project Timeline',
+        'Bid Opening Date',
+        'NOA (# of months from bid opening)',
+        'NTP (# of months from NOA)',
+        'Delivery period (# of days from NTP)',
+        'Production Lead time (# of days from NTP)',
+        'Collection period (# of days from delivery)',
+        'Factory payment terms',
+        'Downpayment',
+        '2nd payment',
+        'Full payment',
+        'Credit terms',
+        'Forex Rate (USD 1 : ₱)',
+        'Interest rate',
+        'per annum',
+        'Hold-Out',
+        'Interest rate for this project',
+    ] as $timelineTerm) {
+        $response->assertSee($timelineTerm);
+    }
+
     $response->assertSee('name="inputs[factory_cost]"', false)
-        ->assertSee('name="inputs[pf1_rate]"', false)
-        ->assertSee('name="assumptions[municipal_first_rate]"', false)
+        ->assertSee('name="input_percent[pf1_rate]"', false)
+        ->assertSee('name="timeline_financing[bid_opening_date]"', false)
+        ->assertSee('name="timeline_financing[downpayment_percent]"', false)
+        ->assertSee('name="assumption_percent[bond_premium_rate]"', false)
+        ->assertSee('name="assumptions[bond_notarial_fee]"', false)
+        ->assertSee('name="assumption_percent[municipal_first_rate]"', false)
         ->assertSee('required', false);
 });
 
@@ -358,13 +424,55 @@ it('keeps saved financial inputs editable in the cost of sales table while revis
         ->assertSee('Cost of Sales')
         ->assertSee('name="inputs[factory_cost]"', false)
         ->assertSee('value="50000.00"', false)
-        ->assertSee('name="inputs[pf1_rate]"', false)
-        ->assertSee('value="0.01"', false);
+        ->assertSee('name="input_percent[pf1_rate]"', false)
+        ->assertSee('value="1.00"', false);
+});
+
+it('shows projected profit and net cash collection summaries from saved calculations', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+
+    $this->get(route('finance.plans.edit', $plan))
+        ->assertOk()
+        ->assertSee('Projected Gross Profit')
+        ->assertSee('Below-the-Line Expenses (not in Cost of Sales)')
+        ->assertSee('Operating Expenses (OPEX)')
+        ->assertSee('Income Tax Provision (BIR)')
+        ->assertSee('Projected Net Profit Before Incentive')
+        ->assertSee('Projected Net Profit After Incentive')
+        ->assertSee('Memo: Cash-Flow Only')
+        ->assertSee('VAT on Importation (13% of COGS)')
+        ->assertSee('Projected Profit Before Income Tax Provision')
+        ->assertSee('Limit on Representation Expense (0.5%)')
+        ->assertSee('Taxable Income')
+        ->assertSee('Tax Due (25%)')
+        ->assertSee('BIR Benchmark (2.0%)')
+        ->assertSee('Additional Loaded Factory Cost to Hit BIR Benchmark')
+        ->assertSee('Collection Summary')
+        ->assertSee('Less: CWT (1% of Net Sales')
+        ->assertSee('Less: WVAT (5% of Net Sales')
+        ->assertSee('Net Cash Collection')
+        ->assertSee('id="collection-total-contract"', false)
+        ->assertSee('112,000.00')
+        ->assertSee('id="collection-total-cwt"', false)
+        ->assertSee('1,000.00')
+        ->assertSee('id="collection-total-wvat"', false)
+        ->assertSee('5,000.00')
+        ->assertSee('id="collection-total-cash"', false)
+        ->assertSee('106,000.00');
 });
 
 it('saves only revenue fields while preserving the other financial inputs', function () {
     $this->signInBiddingUser('finance', 'MMC');
-    $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
+    $this->post(route('finance.plans.store'), financialPlanPayload([
+        'timeline_financing' => [
+            'bid_opening_date' => '2024-11-14',
+            'noa_months' => '2',
+            'downpayment_percent' => '30',
+            'project_interest_rate_percent' => '7.92',
+        ],
+    ]))->assertRedirect();
     $plan = ProjectFinancialPlan::query()->sole();
 
     $this->put(route('finance.plans.revenue.update', $plan), [
@@ -382,7 +490,66 @@ it('saves only revenue fields while preserving the other financial inputs', func
         ->and($latestVersion->input_data['inputs']['contract_amount'])->toBe('190000.00')
         ->and($latestVersion->input_data['inputs']['factory_cost'])->toBe('50000.00')
         ->and($latestVersion->input_data['inputs']['pf1_rate'])->toBe('0.01')
+        ->and($latestVersion->input_data['timeline_financing'])->toMatchArray([
+            'bid_opening_date' => '2024-11-14',
+            'noa_months' => '2',
+            'downpayment_percent' => '30',
+            'project_interest_rate_percent' => '7.92',
+        ])
         ->and($latestVersion->calculation_results['costs']['factory_cost'])->toBe('50000.00');
+});
+
+it('stores rate-entry percentages as fractions and reopens them as percentages', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload([
+        'assumption_percent' => [
+            'bondable_rate' => '30',
+            'bond_premium_rate' => '0.55',
+            'bond_dst_rate' => '12.5',
+            'bond_lgt_rate' => '0.2',
+            'marine_sum_insured_rate' => '100',
+            'marine_premium_rate' => '0.125',
+            'fire_sum_insured_rate' => '100',
+            'fire_premium_rate' => '0.08',
+            'municipal_first_rate' => '2.1',
+            'municipal_excess_rate' => '0.55',
+            'rrdm_rate' => '10',
+        ],
+    ]);
+    unset($payload['inputs']['pf1_rate'], $payload['inputs']['pf2_rate'], $payload['inputs']['pf3_rate'], $payload['inputs']['ll_commission_rate']);
+    $payload['input_percent'] = [
+        'pf1_rate' => '1.50',
+        'pf2_rate' => '6.00',
+        'pf3_rate' => '0.00',
+        'll_commission_rate' => '0.75',
+    ];
+
+    $this->post(route('finance.plans.store'), $payload)->assertRedirect();
+    $plan = ProjectFinancialPlan::query()->sole();
+
+    expect($plan->latestVersion->assumptions_snapshot['rates']['bondable_rate'])->toBe('0.3')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['bond_premium_rate'])->toBe('0.0055')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['marine_sum_insured_rate'])->toBe('1')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['marine_premium_rate'])->toBe('0.00125')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['municipal_first_rate'])->toBe('0.021')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['municipal_excess_rate'])->toBe('0.0055')
+        ->and($plan->latestVersion->assumptions_snapshot['rates']['rrdm_rate'])->toBe('0.1')
+        ->and($plan->latestVersion->input_data['inputs']['pf1_rate'])->toBe('0.015')
+        ->and($plan->latestVersion->input_data['inputs']['pf2_rate'])->toBe('0.06')
+        ->and($plan->latestVersion->input_data['inputs']['pf3_rate'])->toBe('0')
+        ->and($plan->latestVersion->input_data['inputs']['ll_commission_rate'])->toBe('0.0075');
+
+    $this->get(route('finance.plans.edit', $plan))
+        ->assertOk()
+        ->assertSee('name="assumption_percent[bondable_rate]"', false)
+        ->assertSee('value="30.00"', false)
+        ->assertSee('name="assumption_percent[bond_premium_rate]"', false)
+        ->assertSee('value="0.55"', false)
+        ->assertSee('name="assumption_percent[municipal_first_rate]"', false)
+        ->assertSee('value="2.10"', false)
+        ->assertSee('name="input_percent[pf1_rate]"', false)
+        ->assertSee('value="1.50"', false)
+        ->assertSee('value="0.125"', false);
 });
 
 it('requires explicit project-specific financial rates instead of assuming missing values are zero', function () {
@@ -391,7 +558,7 @@ it('requires explicit project-specific financial rates instead of assuming missi
     unset($payload['inputs']['pf1_rate']);
 
     $this->post(route('finance.plans.store'), $payload)
-        ->assertSessionHasErrors(['inputs.pf1_rate']);
+        ->assertSessionHasErrors(['input_percent.pf1_rate']);
 
     expect(ProjectFinancialPlan::query()->count())->toBe(0);
 });

@@ -153,6 +153,11 @@ class ProjectFinancialPlanService
     private function createVersion(ProjectFinancialPlan $plan, array $data, User $user, int $versionNumber): ProjectFinancialPlanVersion
     {
         $inputs = array_replace(self::INPUT_DEFAULTS, Arr::except($data['inputs'], ['factory_cost_id']));
+        foreach ($data['input_percent'] ?? [] as $key => $percentage) {
+            if ($percentage !== null && $percentage !== '') {
+                $inputs[$key] = $this->discountFraction($percentage);
+            }
+        }
         $lotRevenues = $inputs['lot_revenues'] ?? [];
         if (array_key_exists('bid_discount_percent', $inputs)) {
             if ($inputs['bid_discount_percent'] !== null && $inputs['bid_discount_percent'] !== '') {
@@ -237,6 +242,13 @@ class ProjectFinancialPlanService
         }
         $companyCode = $this->calculationCompanyCode($plan);
         $assumptions = array_replace($this->calculator->defaultAssumptions(), $data['assumptions'] ?? []);
+        foreach ($data['assumption_percent'] ?? [] as $key => $percent) {
+            if ($percent !== null && $percent !== '') {
+                $assumptions[$key] = (string) BigDecimal::of((string) $percent)
+                    ->dividedBy('100', 8, RoundingMode::HALF_UP)
+                    ->stripTrailingZeros();
+            }
+        }
         $additionalCosts = $data['cost_items'] ?? [];
         foreach ($additionalCosts as &$cost) {
             $cost['category'] ??= 'other_expenses';
@@ -256,6 +268,7 @@ class ProjectFinancialPlanService
             'change_summary' => $data['change_summary'] ?? ($versionNumber === 1 ? 'Initial financial draft' : 'Updated financial draft'),
             'input_data' => [
                 'inputs' => $inputs,
+                'timeline_financing' => $data['timeline_financing'] ?? [],
                 'revenue_totals' => $revenueTotals,
                 'actual_inputs' => $data['actual_inputs'] ?? [],
                 'actual_summary' => $this->actualSummary($data['actual_inputs'] ?? []),

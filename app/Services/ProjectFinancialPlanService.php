@@ -153,6 +153,15 @@ class ProjectFinancialPlanService
     private function createVersion(ProjectFinancialPlan $plan, array $data, User $user, int $versionNumber): ProjectFinancialPlanVersion
     {
         $inputs = array_replace(self::INPUT_DEFAULTS, Arr::except($data['inputs'], ['factory_cost_id']));
+        $lotRevenues = $inputs['lot_revenues'] ?? [];
+        if ($lotRevenues !== []) {
+            $abcTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc']);
+            $discountTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc'] * (float) $lot['bid_discount']);
+            $contractTotal = collect($lotRevenues)->sum(fn (array $lot): float => (float) $lot['abc'] * (1 - (float) $lot['bid_discount']));
+            $inputs['abc'] = number_format($abcTotal, 2, '.', '');
+            $inputs['bid_discount'] = $abcTotal > 0 ? number_format($discountTotal / $abcTotal, 6, '.', '') : '0';
+            $inputs['contract_amount'] = number_format($contractTotal, 2, '.', '');
+        }
         [$inputs, $pplForm, $sourceMapping] = $this->populateKnownSourceInputs($inputs, $data);
         if (($inputs['contract_amount'] ?? '') === '' && ($inputs['bid_discount'] ?? '') !== '' && ($inputs['abc'] ?? '') !== '') {
             $inputs['contract_amount'] = (string) BigDecimal::of((string) $inputs['abc'])

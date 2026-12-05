@@ -181,6 +181,28 @@ it('creates a company-scoped standalone draft with saved inputs formulas and sou
         ->and($version->costItems()->where('category', 'additional_cost')->value('source_reference'))->toBe('Supplier quotation Q-24');
 });
 
+it('saves per-lot ABC and discounts and calculates the combined contract total', function () {
+    $this->signInBiddingUser('finance', 'MMC');
+    $payload = financialPlanPayload(['inputs' => [
+        'lot_revenues' => [
+            '2' => ['abc' => '100.00', 'bid_discount' => '0.10'],
+            '9' => ['abc' => '50.00', 'bid_discount' => '0.20'],
+        ],
+    ]]);
+
+    $this->post(route('finance.plans.store'), $payload)->assertRedirect();
+
+    $version = ProjectFinancialPlan::query()->sole()->latestVersion;
+    expect($version->input_data['inputs']['lot_revenues'])->toMatchArray([
+        '2' => ['abc' => '100.00', 'bid_discount' => '0.10'],
+        '9' => ['abc' => '50.00', 'bid_discount' => '0.20'],
+    ])
+        ->and($version->input_data['inputs']['abc'])->toBe('150.00')
+        ->and($version->input_data['inputs']['bid_discount'])->toBe('0.133333')
+        ->and($version->input_data['inputs']['contract_amount'])->toBe('130.00')
+        ->and($version->calculation_results['contract_amount'])->toBe('130.00');
+});
+
 it('rejects custom costs assigned outside the seven expense groups', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $payload = financialPlanPayload(['cost_items' => [[

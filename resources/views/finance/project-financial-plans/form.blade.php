@@ -17,6 +17,7 @@
         $salesVatRate = (float) ($values['sales_vat_rate'] ?? '0.12');
         $contractLotReports = $contractLotReports ?? collect();
         $hasContractLotReports = $contractLotReports->isNotEmpty();
+        $lotRevenueInputs = $values['lot_revenues'] ?? [];
         $defaultRevenueDisplay = $hasContractLotReports ? 'per_contract' : 'per_lot';
         $revenueSourceForm = $contractLotReports->firstWhere('has_source', true);
         $revenueBidding = $selectedBidding ?? $plan->bidding ?? null;
@@ -167,10 +168,10 @@
                     <h2 class="text-base font-semibold text-slate-950">Revenue and contract</h2>
                     <p class="mt-1 text-sm text-slate-500">Enter the ABC and LCB discount to calculate contract amount, output VAT, and net sales.</p>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid gap-4 sm:grid-cols-2" @if ($hasContractLotReports) hidden @endif>
                     <div>
                         <label for="input-abc" class="mb-1.5 block text-sm font-medium text-slate-700">{{ $inputFields['abc'][0] }} <span class="text-rose-600">*</span></label>
-                        <input id="input-abc" name="inputs[abc]" type="number" step="0.01" min="0" required value="{{ $values['abc'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                        <input id="input-abc" name="inputs[abc]" type="number" step="0.01" min="0" @required(! $hasContractLotReports) value="{{ $values['abc'] ?? '' }}" @readonly($contractAmountIsLocked) class="w-full rounded-lg border-slate-300 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                         @error('inputs.abc')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                     </div>
                     <div>
@@ -196,10 +197,9 @@
                             <tr class="bg-sky-700 text-left font-bold uppercase text-white"><th class="px-3 py-1.5">ITB No.</th><td colspan="{{ 1 + $contractLotReports->count() }}" class="px-3 py-1.5 font-normal normal-case">{{ $revenueItbNumber }}</td></tr>
                             <tr class="bg-sky-700 text-left font-bold uppercase text-white"><th class="px-3 py-1.5">Project title</th><td colspan="{{ 1 + $contractLotReports->count() }}" class="max-w-0 truncate px-3 py-1.5 font-normal normal-case" title="{{ $revenueProjectTitle }}">{{ $revenueProjectTitle }}</td></tr>
                             <tr class="bg-blue-950 text-white"><th class="px-3 py-2 text-left font-bold uppercase">LOT #</th><th class="min-w-24 px-3 py-2 text-right font-bold" data-total-column>TOTAL</th>@foreach ($contractLotReports as $lotReport)<th data-lot-column="{{ $lotReport['lot_number'] }}" class="min-w-28 px-3 py-2 text-right font-bold">{{ $lotReport['lot_number'] }}</th>@endforeach</tr>
-                            <tr class="bg-blue-950 text-white"><th class="px-3 py-1.5 text-left font-bold uppercase">Region</th><td data-total-column class="px-3 py-1.5 text-right">—</td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" class="px-3 py-1.5 text-right">{{ $lotReport['region'] ?: '—' }}</td>@endforeach</tr>
                             <tr class="bg-blue-600 text-white"><th colspan="{{ 2 + $contractLotReports->count() }}" class="px-3 py-1.5 text-left font-bold uppercase">Revenue</th></tr>
-                            <tr class="bg-white"><th class="border-b border-slate-300 px-3 py-1.5 text-left font-medium">ABC (Approved Budget for the Contract)</th><td data-total-column id="revenue-total-abc" class="border-b border-slate-300 px-3 py-1.5 text-right font-bold"></td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" class="border-b border-slate-300 px-3 py-1.5 text-right font-bold">@if ($lotReport['has_source'])&#8369;{{ number_format($lotReport['abc'], 2) }}@else—@endif</td>@endforeach</tr>
-                            <tr class="bg-white"><th class="border-b border-slate-300 px-3 py-1.5 pl-6 text-left font-medium">Less: LCB Discount</th><td data-total-column id="revenue-total-discount-rate" class="border-b border-slate-300 px-3 py-1.5 text-right font-semibold"></td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" data-lot-value="discount" data-lot-number="{{ $lotReport['lot_number'] }}" class="border-b border-slate-300 px-3 py-1.5 text-right font-semibold">@if ($lotReport['has_source']){{ number_format($lotReport['discount_rate'] * 100, 2) }}%@else—@endif</td>@endforeach</tr>
+                            <tr class="bg-white"><th class="border-b border-slate-300 px-3 py-1.5 text-left font-medium">ABC (Approved Budget for the Contract)</th><td data-total-column id="revenue-total-abc" class="border-b border-slate-300 px-3 py-1.5 text-right font-bold"></td>@foreach ($contractLotReports as $lotReport)@php($lotNumber = (string) $lotReport['lot_number'])<td data-lot-column="{{ $lotReport['lot_number'] }}" class="border-b border-slate-300 px-3 py-1.5 text-right"><input name="inputs[lot_revenues][{{ $lotNumber }}][abc]" data-lot-revenue="abc" data-lot-number="{{ $lotNumber }}" type="number" step="0.01" min="0" required aria-label="Lot {{ $lotNumber }} ABC" value="{{ $lotRevenueInputs[$lotNumber]['abc'] ?? $lotReport['abc'] }}" class="w-36 rounded border-slate-300 px-2 py-1 text-right font-bold tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700"></td>@endforeach</tr>
+                            <tr class="bg-white"><th class="border-b border-slate-300 px-3 py-1.5 pl-6 text-left font-medium">Less: LCB Discount</th><td data-total-column id="revenue-total-discount-rate" class="border-b border-slate-300 px-3 py-1.5 text-right font-semibold"></td>@foreach ($contractLotReports as $lotReport)@php($lotNumber = (string) $lotReport['lot_number'])<td data-lot-column="{{ $lotReport['lot_number'] }}" data-lot-value="discount" data-lot-number="{{ $lotNumber }}" class="border-b border-slate-300 px-3 py-1.5 text-right"><label class="sr-only" for="lot-discount-{{ $loop->index }}">Lot {{ $lotNumber }} LCB Discount</label><input id="lot-discount-{{ $loop->index }}" name="inputs[lot_revenues][{{ $lotNumber }}][bid_discount]" data-lot-revenue="discount" data-lot-number="{{ $lotNumber }}" type="number" step="0.000001" min="0" max="1" required aria-label="Lot {{ $lotNumber }} LCB Discount (fraction; 0.05 means 5%)" value="{{ $lotRevenueInputs[$lotNumber]['bid_discount'] ?? $lotReport['discount_rate'] }}" class="w-28 rounded border-slate-300 px-2 py-1 text-right tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700"></td>@endforeach</tr>
                             <tr class="bg-sky-100"><th class="border-b border-slate-300 px-3 py-1.5 text-left font-bold">Contract Amount (incl. <span id="revenue-contract-vat-label">{{ number_format($salesVatRate * 100, 2) }}%</span> VAT)</th><td data-total-column id="revenue-total-contract" class="border-b border-slate-300 px-3 py-1.5 text-right font-bold text-sky-950"></td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" data-lot-value="contract" data-lot-number="{{ $lotReport['lot_number'] }}" data-source="{{ $lotReport['has_source'] ? 'true' : 'false' }}" data-contract-value="{{ $lotReport['contract_amount'] }}" class="border-b border-slate-300 px-3 py-1.5 text-right font-bold text-sky-950">@if ($lotReport['has_source'])&#8369;{{ number_format($lotReport['contract_amount'], 2) }}@else—@endif</td>@endforeach</tr>
                             <tr class="bg-white"><th class="border-b border-slate-300 px-3 py-1.5 pl-6 text-left font-medium">Less: Output VAT (<span id="revenue-vat-label">{{ number_format($salesVatRate * 100, 2) }}%</span>)</th><td data-total-column id="revenue-total-vat" class="border-b border-slate-300 px-3 py-1.5 text-right"></td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" data-lot-value="vat" data-lot-number="{{ $lotReport['lot_number'] }}" data-source="{{ $lotReport['has_source'] ? 'true' : 'false' }}" data-contract-value="{{ $lotReport['contract_amount'] }}" class="border-b border-slate-300 px-3 py-1.5 text-right">@if ($lotReport['has_source'])&#8369;{{ number_format($lotReport['output_vat'], 2) }}@else—@endif</td>@endforeach</tr>
                             <tr class="bg-blue-950 font-bold text-white"><th class="px-3 py-1.5 text-left">NET SALES</th><td data-total-column id="revenue-total-net-sales" class="px-3 py-1.5 text-right"></td>@foreach ($contractLotReports as $lotReport)<td data-lot-column="{{ $lotReport['lot_number'] }}" data-lot-value="net" data-lot-number="{{ $lotReport['lot_number'] }}" data-source="{{ $lotReport['has_source'] ? 'true' : 'false' }}" data-contract-value="{{ $lotReport['contract_amount'] }}" class="px-3 py-1.5 text-right">@if ($lotReport['has_source'])&#8369;{{ number_format($lotReport['net_sales'], 2) }}@else—@endif</td>@endforeach</tr>
@@ -332,48 +332,58 @@
             const displayMode = document.getElementById('revenue-display-mode');
             const lotPicker = document.getElementById('revenue-lot-picker');
             const lotPickerWrap = document.getElementById('revenue-lot-picker-wrap');
+            const lotInputs = Array.from(document.querySelectorAll('[data-lot-revenue]'));
             const formatMoney = (amount) => new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount);
             const calculateRevenue = () => {
-                const abc = useLotRevenueTotal ? Number(contractRevenueTotal.abc) || 0 : (Number(abcInput.value) || 0);
-                const inputDiscountRate = Math.min(1, Math.max(0, Number(discountInput.value) || 0));
+                const lotValues = new Map();
+                lotInputs.filter((input) => input.dataset.lotRevenue === 'abc').forEach((abcField) => {
+                    const lotNumber = abcField.dataset.lotNumber;
+                    const discountField = lotInputs.find((input) => input.dataset.lotRevenue === 'discount' && input.dataset.lotNumber === lotNumber);
+                    const lotAbc = Number(abcField.value) || 0;
+                    const discountRate = Math.min(1, Math.max(0, Number(discountField?.value) || 0));
+                    lotValues.set(lotNumber, { abc: lotAbc, discountRate, contract: lotAbc * (1 - discountRate) });
+                });
+                const lotAbcTotal = Array.from(lotValues.values()).reduce((total, lot) => total + lot.abc, 0);
+                const lotDiscountTotal = Array.from(lotValues.values()).reduce((total, lot) => total + lot.abc * lot.discountRate, 0);
+                const lotContractTotal = Array.from(lotValues.values()).reduce((total, lot) => total + lot.contract, 0);
+                const abc = lotInputs.length ? lotAbcTotal : (useLotRevenueTotal ? Number(contractRevenueTotal.abc) || 0 : (Number(abcInput.value) || 0));
+                const inputDiscountRate = lotInputs.length ? (lotAbcTotal > 0 ? lotDiscountTotal / lotAbcTotal : 0) : Math.min(1, Math.max(0, Number(discountInput.value) || 0));
                 const vatRate = Math.max(0, Number(vatPercentInput.value) || 0) / 100;
-                const contract = useLotRevenueTotal
-                    ? Number(contractRevenueTotal.contract_amount) || 0
-                    : (contractLocked ? (Number(contractInput.value) || 0) : Math.max(0, abc * (1 - inputDiscountRate)));
+                const contract = lotInputs.length ? lotContractTotal : useLotRevenueTotal ? Number(contractRevenueTotal.contract_amount) || 0 : (contractLocked ? (Number(contractInput.value) || 0) : Math.max(0, abc * (1 - inputDiscountRate)));
                 const vat = contract - (contract / (1 + vatRate));
-                const fallbackDiscountRate = useLotRevenueTotal
-                    ? Number(contractRevenueTotal.discount_rate) || 0
-                    : (abc > 0 ? Math.max(0, (abc - contract) / abc) : inputDiscountRate);
-                const effectiveDiscountRate = discountInput.value.trim() === '' ? fallbackDiscountRate : inputDiscountRate;
+                const fallbackDiscountRate = useLotRevenueTotal ? Number(contractRevenueTotal.discount_rate) || 0 : (abc > 0 ? Math.max(0, (abc - contract) / abc) : inputDiscountRate);
+                const effectiveDiscountRate = lotInputs.length ? inputDiscountRate : (discountInput.value.trim() === '' ? fallbackDiscountRate : inputDiscountRate);
 
                 if (!contractLocked) {
                     contractInput.value = contract.toFixed(2);
                 }
                 vatRateInput.value = vatRate.toFixed(6);
-                document.getElementById('revenue-total-abc').textContent = `₱${formatMoney(abc)}`;
+                document.getElementById('revenue-total-abc').textContent = `\u20b1${formatMoney(abc)}`;
                 document.getElementById('revenue-total-discount-rate').textContent = `${(effectiveDiscountRate * 100).toFixed(2)}%`;
-                document.getElementById('revenue-total-contract').textContent = `₱${formatMoney(contract)}`;
+                document.getElementById('revenue-total-contract').textContent = `\u20b1${formatMoney(contract)}`;
                 document.getElementById('revenue-vat-label').textContent = `${(vatRate * 100).toFixed(2)}%`;
                 document.getElementById('revenue-contract-vat-label').textContent = `${(vatRate * 100).toFixed(2)}%`;
-                document.getElementById('revenue-total-vat').textContent = `₱${formatMoney(vat)}`;
-                document.getElementById('revenue-total-net-sales').textContent = `₱${formatMoney(contract - vat)}`;
-                if (displayMode.value === 'per_lot') {
-                    document.querySelectorAll('[data-lot-value="discount"]').forEach((cell) => {
-                        if (cell.dataset.lotNumber === lotPicker.value && cell.dataset.source === 'true') {
-                            cell.textContent = `${(inputDiscountRate * 100).toFixed(2)}%`;
+                document.getElementById('revenue-total-vat').textContent = `\u20b1${formatMoney(vat)}`;
+                document.getElementById('revenue-total-net-sales').textContent = `\u20b1${formatMoney(contract - vat)}`;
+                lotValues.forEach((lot, lotNumber) => {
+                    document.querySelectorAll(`[data-lot-value][data-lot-number="${CSS.escape(lotNumber)}"]`).forEach((cell) => {
+                        const lotVat = lot.contract - (lot.contract / (1 + vatRate));
+                        if (cell.dataset.lotValue === 'discount') {
+                            cell.textContent = `${(lot.discountRate * 100).toFixed(2)}%`;
+                        } else if (cell.dataset.lotValue === 'contract') {
+                            cell.dataset.contractValue = String(lot.contract);
+                            cell.textContent = `\u20b1${formatMoney(lot.contract)}`;
+                        } else if (cell.dataset.lotValue === 'vat') {
+                            cell.dataset.contractValue = String(lot.contract);
+                            cell.textContent = `\u20b1${formatMoney(lotVat)}`;
+                        } else if (cell.dataset.lotValue === 'net') {
+                            cell.dataset.contractValue = String(lot.contract);
+                            cell.textContent = `\u20b1${formatMoney(lot.contract - lotVat)}`;
                         }
                     });
-                }
-                document.querySelectorAll('[data-lot-value="vat"], [data-lot-value="net"]').forEach((cell) => {
-                    if (cell.dataset.source !== 'true') {
-                        return;
-                    }
-                    const lotContract = Number(cell.dataset.contractValue) || 0;
-                    const lotVat = lotContract - (lotContract / (1 + vatRate));
-                    cell.textContent = `₱${formatMoney(cell.dataset.lotValue === 'vat' ? lotVat : lotContract - lotVat)}`;
                 });
             };
-            [abcInput, discountInput, vatPercentInput].forEach((input) => input.addEventListener('input', calculateRevenue));
+            [abcInput, discountInput, vatPercentInput, ...lotInputs].forEach((input) => input.addEventListener('input', calculateRevenue));
             const vatSettingsButton = document.getElementById('toggle-vat-settings');
             const vatSettings = document.getElementById('vat-settings');
             vatSettingsButton.addEventListener('click', () => {

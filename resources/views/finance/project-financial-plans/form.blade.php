@@ -370,7 +370,7 @@
         ];
     @endphp
 
-    <div class="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
+    <div class="finance-plan-compact mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
         <div class="flex flex-col gap-3 border-b border-slate-200 pb-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
                 <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Project finance · draft</p>
@@ -485,11 +485,11 @@
 
             <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                 <div class="mb-4">
-                    <h2 class="text-base font-semibold uppercase text-slate-950">Cost of Sales</h2>
-                    <p class="mt-1 text-sm text-slate-500">Enter the project PPL rates and amounts in the input column. Percentage rates use fractions (0.05 means 5%). Saved calculation amounts are shown by lot.</p>
+                    <h2 class="text-sm font-semibold uppercase text-slate-950">Cost of Sales</h2>
+                    <p class="mt-1 text-xs text-slate-500">Enter the project PPL rates and amounts in the input column. Percentage rates use fractions (0.05 means 5%). Saved calculation amounts are shown by lot.</p>
                 </div>
                 <div class="overflow-x-auto rounded-lg border border-slate-300">
-                    <table class="min-w-full border-collapse text-sm">
+                    <table class="min-w-full border-collapse text-xs">
                         <thead>
                             <tr class="bg-sky-700 text-left font-bold uppercase text-white">
                                 <th class="min-w-64 px-3 py-2">Cost of Sales</th>
@@ -523,10 +523,10 @@
                                                 <div>
                                                     <label for="input-{{ $key }}" class="mb-1 block text-xs text-slate-600">{{ $inputFields[$key][0] }} @if(! in_array($key, ['bid_discount', 'contract_amount'], true))<span class="text-rose-600">*</span>@endif</label>
                                                     @if (in_array($key, ['pf1_rate', 'pf2_rate', 'pf3_rate', 'll_commission_rate'], true))
-                                                        <span class="inline-flex w-full items-center gap-1"><input id="input-percent-{{ $key }}" name="input_percent[{{ $key }}]" type="number" min="0" max="100" step="0.01" required value="{{ old('input_percent.'.$key, is_numeric($values[$key] ?? null) ? number_format((float) $values[$key] * 100, 2, '.', '') : '') }}" class="w-full rounded border-slate-300 px-2 py-1.5 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700"><span class="text-slate-500">%</span></span>
+                                                        <span class="inline-flex w-full items-center gap-1"><input id="input-percent-{{ $key }}" name="input_percent[{{ $key }}]" type="number" min="0" max="100" step="0.01" required value="{{ old('input_percent.'.$key, is_numeric($values[$key] ?? null) ? number_format((float) $values[$key] * 100, 2, '.', '') : '') }}" class="w-full rounded border-slate-300 px-2 py-1.5 text-xs tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700"><span class="text-slate-500">%</span></span>
                                                         @error('input_percent.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                                                     @else
-                                                        <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" @required(! in_array($key, ['bid_discount', 'contract_amount'], true)) value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded border-slate-300 px-2 py-1.5 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                                        <input id="input-{{ $key }}" name="inputs[{{ $key }}]" type="number" step="{{ $step }}" min="0" @required(! in_array($key, ['bid_discount', 'contract_amount'], true)) value="{{ $values[$key] ?? '' }}" @readonly(isset($plan) && $plan->lot_group_key !== null && in_array($key, ['contract_amount', 'abc'], true)) class="w-full rounded border-slate-300 px-2 py-1.5 text-xs tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                                                         @error('inputs.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                                                     @endif
                                                 </div>
@@ -535,7 +535,7 @@
                                                 @php($wholeValue = in_array($key, ['bond_notarial_fee', 'bond_service_fee'], true))
                                                 <div>
                                                     <label for="assumption-{{ $key }}" class="mb-1 block text-xs text-slate-600">{{ $assumptionFields[$key] }}</label>
-                                                    <input id="assumption-{{ $key }}" name="assumptions[{{ $key }}]" type="number" min="0" step="{{ $wholeValue ? '0.01' : '0.000001' }}" value="{{ $rates[$key] ?? '' }}" class="w-full rounded border-slate-300 px-2 py-1.5 text-sm tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                                    <input id="assumption-{{ $key }}" name="assumptions[{{ $key }}]" type="number" min="0" step="{{ $wholeValue ? '0.01' : '0.000001' }}" value="{{ $rates[$key] ?? '' }}" class="w-full rounded border-slate-300 px-2 py-1.5 text-xs tabular-nums shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                                                     @error('assumptions.'.$key)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                                                 </div>
                                             @endforeach
@@ -569,7 +569,7 @@
                                 <tr class="border-t border-slate-200 bg-white">
                                     <th class="px-3 py-2 text-left font-medium">Factory cost source snapshot (MI)</th>
                                     <td colspan="{{ 2 + $contractLotReports->count() }}" class="px-3 py-2">
-                                        <select id="factory_cost_id" name="inputs[factory_cost_id]" class="w-full max-w-xl rounded border-slate-300 text-sm shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
+                                        <select id="factory_cost_id" name="inputs[factory_cost_id]" class="w-full max-w-xl rounded border-slate-300 text-xs shadow-sm focus:border-emerald-700 focus:ring-emerald-700">
                                             <option value="">Use the factory cost entered above</option>
                                             @foreach ($factoryCosts as $factoryCost)
                                                 <option value="{{ $factoryCost->id }}" @selected((string) ($values['factory_cost_id'] ?? '') === (string) $factoryCost->id)>{{ $factoryCost->product?->item_name }} &middot; {{ $factoryCost->factory_name }} &middot; {{ $factoryCost->currency }} {{ number_format((float) $factoryCost->factory_cost, 2) }} (snapshot only)</option>

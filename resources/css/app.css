@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+.finance-plan-compact .text-sm { font-size: 0.8125rem; line-height: 1.25rem; }
+.finance-plan-compact .text-base { font-size: 0.9rem; line-height: 1.35rem; }
+.finance-plan-compact .text-2xl { font-size: 1.25rem; line-height: 1.75rem; }
+
 [x-cloak] {
     display: none !important;
 }

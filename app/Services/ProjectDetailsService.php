@@ -105,7 +105,7 @@ class ProjectDetailsService
             ->join('package_content as pc', 'pc.package_id', '=', 'p.package_id')
             ->leftJoin('item as i', 'i.item_id', '=', 'pc.item_id')
             ->orderBy('p.package_num')->orderBy('p.package_id')->orderBy('pc.item_id')
-            ->get(['p.keystage_id', 'p.package_num', 'pc.item_id', 'i.item_name', 'pc.qty'])
+            ->get(['p.keystage_id', 'p.package_num', 'pc.item_id', 'i.item_name', 'i.supplier_price', 'pc.qty'])
             ->groupBy('keystage_id');
 
         return $stages->isEmpty() && $items->isEmpty() ? null : ['stages' => $stages, 'items' => $items];

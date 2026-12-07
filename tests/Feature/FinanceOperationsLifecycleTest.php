@@ -247,6 +247,7 @@ it('shows implementation allocations from the matching lot when bidding items ar
     Schema::create('item', function (Blueprint $table): void {
         $table->increments('item_id');
         $table->string('item_name');
+        $table->decimal('supplier_price', 15, 2)->nullable();
     });
     Schema::create('package_content', function (Blueprint $table): void {
         $table->integer('package_id');
@@ -258,7 +259,10 @@ it('shows implementation allocations from the matching lot when bidding items ar
         $lotId = DB::table('lot')->insertGetId(['project_id' => $track->project_id, 'lot_name' => $number, 'contract_no' => 'Contract '.$number]);
         $stageId = DB::table('keystage')->insertGetId(['lot_id' => $lotId, 'keystage_num' => 2, 'description' => 'Stage for lot '.$number]);
         $packageId = DB::table('package')->insertGetId(['keystage_id' => $stageId, 'package_num' => 1]);
-        $itemId = DB::table('item')->insertGetId(['item_name' => $itemName]);
+        $itemId = DB::table('item')->insertGetId([
+            'item_name' => $itemName,
+            'supplier_price' => $number === 11 ? '1250.50' : '9999.00',
+        ]);
         DB::table('package_content')->insert(['package_id' => $packageId, 'item_id' => $itemId, 'qty' => 5]);
     }
 
@@ -271,6 +275,9 @@ it('shows implementation allocations from the matching lot when bidding items ar
         ->assertSee('Stage for lot 11')
         ->assertSee('Selected allocation')
         ->assertSee('Qty per package')
+        ->assertSee('Supplier price (PHP)')
+        ->assertSee('1,250.50')
+        ->assertDontSee('9,999.00')
         ->assertDontSee('Stage for lot 12')
         ->assertDontSee('Different lot allocation');
 });

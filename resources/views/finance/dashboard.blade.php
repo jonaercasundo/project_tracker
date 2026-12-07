@@ -9,9 +9,6 @@
             <div class="flex flex-wrap gap-2">
                 <a href="{{ route('finance.plans.index') }}" class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">View all plans</a>
                 <a href="{{ route('finance.plans.create') }}" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-800">New financial draft</a>
-                @if ($isMmcPplWorkspace)
-                    <a href="{{ route('finance.ppl-import.index') }}" class="rounded-lg border border-emerald-700 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">Import PPL workbook</a>
-                @endif
             </div>
         </div>
 

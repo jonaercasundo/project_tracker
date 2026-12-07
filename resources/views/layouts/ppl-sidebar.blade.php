@@ -16,7 +16,6 @@
         [
             'title' => 'Financial Planning',
             'items' => [
-                ['label' => 'Imports & Reconciliation', 'route' => 'finance.ppl-import.*', 'url' => route('finance.ppl-import.index'), 'icon' => 'import', 'view' => null],
                 ['label' => 'Project Source Mapping', 'route' => 'finance.ppl.sources.*', 'url' => route('finance.ppl.sources.index'), 'icon' => 'link', 'view' => null],
                 ['label' => 'Cost & Financial Planning', 'route' => 'finance.plans.*', 'url' => $financialPlansReady ? route('finance.plans.index') : route('finance.ppl.dashboard', ['view' => 'schema']).'#schema', 'icon' => 'calculator', 'view' => $financialPlansReady ? null : 'schema'],
                 ['label' => 'Plan Versions & History', 'route' => 'finance.ppl.analytics', 'url' => route('finance.ppl.analytics', ['view' => 'history']).'#history', 'icon' => 'history', 'view' => 'history'],

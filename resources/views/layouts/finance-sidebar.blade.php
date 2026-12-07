@@ -120,12 +120,6 @@
                     <span>Project &amp; Bidding List</span>
                 </a>
 
-                <a href="{{ route('finance.ppl-import.index') }}"
-                   @if (request()->routeIs('finance.ppl-import.*')) aria-current="page" @endif
-                   class="group flex items-center gap-3 rounded-xl py-2.5 pl-11 pr-4 text-xs font-bold transition-all duration-150 {{ request()->routeIs('finance.ppl-import.*') ? 'bg-emerald-50/80 text-emerald-600' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900' }}">
-                    <span>Imports &amp; Reconciliation</span>
-                </a>
-
             </div>
         @endif
 

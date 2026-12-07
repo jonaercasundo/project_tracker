@@ -271,6 +271,9 @@ it('shows implementation allocations from the matching lot when bidding items ar
             $selectedAllocation = ['package_id' => $packageId, 'item_id' => $itemId, 'stage_id' => $stageId];
         }
     }
+    $secondPackageId = DB::table('package')->insertGetId(['keystage_id' => $selectedAllocation['stage_id'], 'package_num' => 2]);
+    $secondItemId = DB::table('item')->insertGetId(['item_name' => 'Second selected allocation', 'unit' => 'piece', 'supplier_price' => '600.00']);
+    DB::table('package_content')->insert(['package_id' => $secondPackageId, 'item_id' => $secondItemId, 'qty' => 2]);
 
     $this->get(route('finance.ppl.factory_cost_entry', [
         'project_id' => $track->project_id,
@@ -283,20 +286,27 @@ it('shows implementation allocations from the matching lot when bidding items ar
         ->assertSee('Qty per package')
         ->assertSee('Factory / supplier')
         ->assertSee('Supplier unit price')
-        ->assertSee('name="implementation_item_id"', false)
+        ->assertSee('Allocated quantity: 5 set')
+        ->assertSee('Second selected allocation')
+        ->assertDontSee('name="costs[implementation:'.$selectedAllocation['package_id'].':'.$selectedAllocation['item_id'].'][quantity]"', false)
+        ->assertSee('name="selected_allocations[]"', false)
+        ->assertSee('data-cost-card="implementation:'.$selectedAllocation['package_id'].':'.$selectedAllocation['item_id'].'"', false)
         ->assertDontSee('Stage for lot 12')
         ->assertDontSee('Different lot allocation');
 
-    $this->post(route('finance.ppl.factory_cost_entry.store'), [
+    $allocationToken = 'implementation:'.$selectedAllocation['package_id'].':'.$selectedAllocation['item_id'];
+    $secondAllocationToken = 'implementation:'.$secondPackageId.':'.$secondItemId;
+    $this->post(route('finance.ppl.factory_cost_entry.batch'), [
         'project_id' => $track->project_id,
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
         'bidding_lot_id' => $biddingLot->getKey(),
-        'implementation_item_id' => $selectedAllocation['item_id'],
-        'implementation_package_id' => $selectedAllocation['package_id'],
+        'selected_allocations' => [$allocationToken, $secondAllocationToken],
         'supplier_name' => 'Per Item Factory',
-        'quantity' => '5.000',
-        'unit_cost' => '125.5000',
+        'costs' => [
+            $allocationToken => ['unit_cost' => '125.5000', 'source_allocation_key' => ''],
+            $secondAllocationToken => ['unit_cost' => '80.2500', 'source_allocation_key' => ''],
+        ],
         'currency' => 'PHP',
         'cost_type' => 'quote',
         'source_reference' => 'QUOTE-ALLOC-1',
@@ -317,6 +327,16 @@ it('shows implementation allocations from the matching lot when bidding items ar
         'quantity' => '5.000',
         'unit_cost' => '125.5000',
         'currency' => 'PHP',
+        'cost_type' => 'quote',
+    ]);
+    $this->assertDatabaseHas('ppl_factory_cost_lines', [
+        'item_code' => (string) $secondItemId,
+        'description' => 'Second selected allocation',
+        'implementation_item_id' => $secondItemId,
+        'implementation_package_id' => $secondPackageId,
+        'supplier_name' => 'Per Item Factory',
+        'quantity' => '2.000',
+        'unit_cost' => '80.2500',
         'cost_type' => 'quote',
     ]);
 });

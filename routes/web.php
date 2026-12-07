@@ -629,6 +629,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             Route::get('/', [ProjectFinancialPlanController::class, 'dashboard'])->name('dashboard');
             Route::get('/factory-cost-entry', [PplFormController::class, 'factoryCostEntry'])->name('factory_cost_entry');
             Route::post('/factory-cost-entry', [PplFormController::class, 'storeFactoryCostEntry'])->name('factory_cost_entry.store');
+            Route::post('/factory-cost-entry/batch', [PplFormController::class, 'storeFactoryCostBatchEntry'])->name('factory_cost_entry.batch');
             Route::get('/sources', [MmcPplManagementController::class, 'sources'])->name('sources.index');
             Route::post('/sources/{pplForm}/confirm', [MmcPplManagementController::class, 'confirm'])->whereNumber('pplForm')->name('sources.confirm');
             Route::get('/analytics', [MmcPplManagementController::class, 'analytics'])->name('analytics');

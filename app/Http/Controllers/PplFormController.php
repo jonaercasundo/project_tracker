@@ -449,6 +449,102 @@ class PplFormController extends Controller
         return redirect()->route('finance.ppl.factory_cost_entry', $sourceIds)->with('success', 'Factory cost line saved.');
     }
 
+    public function storeFactoryCostBatchEntry(
+        Request $request,
+        DashboardService $dashboards,
+        MmcPplSourceLinkService $sourceLinks,
+        AdminAuditLogger $audit,
+        ProjectDetailsService $details,
+        ProjectLifecycleService $lifecycle,
+    ): RedirectResponse {
+        Gate::authorize('viewAny', ProjectInformation::class);
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $sourceIds = $this->validatedFactoryCostSourceIds($request);
+        $sourceIds = $this->factoryCostEntryContext($sourceIds, $company, true)['source_ids'];
+        $validated = $request->validate([
+            'supplier_name' => ['required', 'string', 'max:255'],
+            'selected_allocations' => ['required', 'array', 'min:1', 'max:500'],
+            'selected_allocations.*' => ['required', 'string', 'distinct', 'regex:/^implementation:\\d+:\\d+$/D'],
+            'cost_type' => ['required', Rule::in(['quote', 'actual'])],
+            'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'exchange_rate_php' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:999999999.999999'],
+            'source_reference' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:255'],
+            'costs' => ['required', 'array'],
+            'costs.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.source_allocation_key' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:160'],
+        ]);
+        if ($validated['currency'] === 'PHP') {
+            $validated['exchange_rate_php'] = '1';
+        }
+
+        DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit, $details, $lifecycle): void {
+            $context = $this->factoryCostEntryContext($sourceIds, $company, true);
+            abort_unless($context['lot'] instanceof ProjectLot && $context['bidding'] !== null, 404);
+            $linkSourceIds = array_intersect_key($sourceIds, array_flip(['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id']));
+            $form = $this->verifiedFactoryCostPplForm($linkSourceIds, (int) $company->company_id);
+            if ($form === null) {
+                $projectCode = $context['project']?->project_code ?: $context['bidding']?->project_code ?: 'PROJECT-'.($context['project']?->project_id ?? $context['bidding']?->getKey());
+                $lotNumber = $context['lot_label'] ?: 'Project level';
+                $candidates = PplForm::query()->where('company_id', $company->company_id)
+                    ->where('project_code', $projectCode)->where('lot_number', $lotNumber)->limit(2)->get();
+                if ($candidates->count() > 1) {
+                    throw ValidationException::withMessages(['source' => 'More than one PPL Form matches this project and lot. Ask Finance to review the PPL source link.']);
+                }
+                $candidate = $candidates->first();
+                if ($candidate !== null && MmcPplSourceLink::query()->where('ppl_form_id', $candidate->getKey())->exists()) {
+                    throw ValidationException::withMessages(['source' => 'The matching PPL Form already has a source link. Review the link before assigning costs.']);
+                }
+                $form = $candidate ?? PplForm::query()->create([
+                    'company_id' => $company->company_id,
+                    'project_code' => $projectCode,
+                    'project_title' => $context['project']?->project_name ?: $context['bidding']?->project_name ?: 'Project',
+                    'project_id_no' => $context['project']?->ref_no ?: $context['bidding']?->reference_no,
+                    'lot_number' => $lotNumber,
+                    'region' => $context['lot']?->region ?: $context['bidding']?->region,
+                    'abc' => $context['project']?->ABC ?: $context['bidding']?->approved_budget_contract_abc,
+                ]);
+                $sourceLinks->recordManualPplLink($form, $linkSourceIds, $request->user(), (int) $company->company_id);
+                $audit->record(
+                    $request->user(),
+                    $candidate === null ? 'ppl.factory_cost.context_created' : 'ppl.factory_cost.context_linked',
+                    'ppl_form',
+                    $form->getKey(),
+                    $candidate === null ? 'PPL Factory Cost context created from the selected project.' : 'Existing PPL Form linked from the selected project for Factory Cost entry.',
+                    (int) $company->company_id,
+                    $linkSourceIds,
+                );
+            }
+
+            foreach ($validated['selected_allocations'] as $allocationToken) {
+                [, $packageId, $itemId] = explode(':', $allocationToken);
+                $allocation = $this->factoryCostImplementationAllocation($context, [
+                    'implementation_package_id' => (int) $packageId,
+                    'implementation_item_id' => (int) $itemId,
+                ], $details, $lifecycle);
+                $itemCosts = $validated['costs'][$allocationToken] ?? [];
+                $itemCosts['supplier_name'] = $validated['supplier_name'];
+                $itemCosts['currency'] = $validated['currency'];
+                $itemCosts['exchange_rate_php'] = $validated['exchange_rate_php'] ?? null;
+                $itemCosts['cost_type'] = $validated['cost_type'];
+                $itemCosts['source_reference'] = $validated['source_reference'] ?? null;
+                $attributes = $this->factoryCostAttributesFromImplementationAllocation($itemCosts, $allocation, (int) $company->company_id, $form);
+                $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
+                $line = $form->factoryCostLines()->create($attributes);
+                $audit->record($request->user(), 'ppl.factory_cost.created', 'ppl_factory_cost_line', $line->getKey(), 'Factory cost line recorded.', (int) $company->company_id, [
+                    'ppl_form_id' => $form->getKey(),
+                    'implementation_item_id' => $line->implementation_item_id,
+                    'implementation_package_id' => $line->implementation_package_id,
+                    'supplier_name' => $line->supplier_name,
+                    'cost_type' => $line->cost_type,
+                    'source_reference' => $line->source_reference,
+                ]);
+            }
+        }, 3);
+
+        return redirect()->route('finance.ppl.factory_cost_entry', $sourceIds)->with('success', 'Factory costs saved for the selected items.');
+    }
+
     public function legacyLotSourceMapping(ProjectInformation $bidding, Project $project, LegacyLot $lot, Request $request, DashboardService $dashboards): JsonResponse
     {
         Gate::authorize('view', $bidding);
@@ -894,7 +990,7 @@ class PplFormController extends Controller
             'description' => $item->item_name ?: 'Implementation item '.$item->item_id,
             'unit' => $item->unit ?: '—',
             'supplier_name' => $validated['supplier_name'],
-            'quantity' => $validated['quantity'] ?? null,
+            'quantity' => $item->qty === null ? null : (string) $item->qty,
             'unit_cost' => $validated['unit_cost'] ?? null,
             'currency' => $validated['currency'],
             'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),

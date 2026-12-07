@@ -21,6 +21,7 @@ class FinancialPlanTestCase extends BiddingTestCase
         $migrations[] = 'database/migrations/2026_12_04_053841_add_awarded_lot_group_to_project_financial_plans.php';
         $migrations[] = 'database/migrations/2026_10_26_115437_add_description_to_roles_and_create_admin_activity_logs_table.php';
         $migrations[] = 'database/migrations/2026_12_07_063726_create_ppl_factory_cost_lines_table.php';
+        $migrations[] = 'database/migrations/2026_12_07_085819_add_project_item_and_keystage_to_ppl_factory_cost_lines_table.php';
 
         $migrations[] = 'tests/Fixtures/lifecycle_delivery_schema.php';
 

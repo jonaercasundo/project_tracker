@@ -13,7 +13,7 @@ class PplFactoryCostLine extends Model
     use HasFactory;
 
     protected $fillable = [
-        'company_id', 'ppl_form_id', 'catalog_item_id', 'project_code', 'project_title', 'lot_number', 'region', 'item_code', 'description', 'unit',
+        'company_id', 'ppl_form_id', 'catalog_item_id', 'project_item_id', 'keystage_id', 'project_code', 'project_title', 'lot_number', 'region', 'item_code', 'description', 'unit',
         'supplier_name', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php', 'cost_type',
         'source_reference', 'source_allocation_key',
     ];
@@ -30,5 +30,15 @@ class PplFactoryCostLine extends Model
     public function pplForm(): BelongsTo
     {
         return $this->belongsTo(PplForm::class);
+    }
+
+    public function projectItem(): BelongsTo
+    {
+        return $this->belongsTo(ProjectItem::class, 'project_item_id');
+    }
+
+    public function keyStage(): BelongsTo
+    {
+        return $this->belongsTo(BiddingKeyStage::class, 'keystage_id');
     }
 }

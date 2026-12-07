@@ -1,5 +1,5 @@
 <x-finance_app-layout>
-    <div class="mx-auto max-w-4xl space-y-5 px-4 py-6 sm:px-6">
+    <div class="mx-auto max-w-7xl space-y-5 px-4 py-6 sm:px-6">
         <header class="border-b border-slate-200 pb-5">
             <a href="{{ route('finance.operations.lifecycle.index') }}" class="text-xs font-semibold text-emerald-800 hover:underline">Back to Project &amp; Bidding List</a>
             <h1 class="mt-3 text-xl font-bold text-slate-900">Input Factory Cost</h1>
@@ -10,7 +10,6 @@
         @if (session('success'))
             <p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('success') }}</p>
         @endif
-
         @if ($errors->any())
             <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
                 <p class="font-semibold">Please correct the Factory Cost entry.</p>
@@ -18,78 +17,74 @@
             </div>
         @endif
 
-        <form method="POST" action="{{ route('finance.ppl.factory_cost_entry.store') }}" class="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" data-factory-cost-entry>
-            @csrf
-            @foreach (['project_id', 'project_information_id', 'track_id'] as $sourceKey)
-                @if ($sourceIds[$sourceKey] !== null)<input type="hidden" name="{{ $sourceKey }}" value="{{ $sourceIds[$sourceKey] }}">@endif
-            @endforeach
-
-            @if ($context['bidding_lots']->isNotEmpty())
-                <label class="block text-xs font-semibold text-slate-700">Project lot
-                    <select name="bidding_lot_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        <option value="">Select a lot</option>
-                        @foreach ($context['bidding_lots'] as $lot)
-                            <option value="{{ $lot->getKey() }}" @selected($sourceIds['bidding_lot_id'] === (int) $lot->getKey())>{{ $lot->lot_no }}</option>
-                        @endforeach
-                    </select>
-                </label>
-            @elseif ($context['legacy_lots']->isNotEmpty())
-                <label class="block text-xs font-semibold text-slate-700">Project lot
-                    <select name="legacy_lot_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                        <option value="">Select a lot</option>
-                        @foreach ($context['legacy_lots'] as $lot)
-                            <option value="{{ $lot->getKey() }}" @selected($sourceIds['legacy_lot_id'] === (int) $lot->getKey())>{{ $lot->lot_name }}</option>
-                        @endforeach
-                    </select>
-                </label>
-            @else
-                @foreach (['bidding_lot_id', 'legacy_lot_id'] as $lotKey)
-                    @if ($sourceIds[$lotKey] !== null)<input type="hidden" name="{{ $lotKey }}" value="{{ $sourceIds[$lotKey] }}">@endif
+        @if ($context['bidding_lots']->isNotEmpty() || $context['legacy_lots']->isNotEmpty())
+            <form method="GET" action="{{ route('finance.ppl.factory_cost_entry') }}" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                @foreach (['project_id', 'project_information_id', 'track_id'] as $sourceKey)
+                    @if ($sourceIds[$sourceKey] !== null)<input type="hidden" name="{{ $sourceKey }}" value="{{ $sourceIds[$sourceKey] }}">@endif
                 @endforeach
-            @endif
+                @if ($context['bidding_lots']->isNotEmpty())
+                    <label class="min-w-56 flex-1 text-xs font-semibold text-slate-700">Project lot
+                        <select name="bidding_lot_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            <option value="">Select a lot</option>
+                            @foreach ($context['bidding_lots'] as $lot)
+                                <option value="{{ $lot->getKey() }}" @selected($sourceIds['bidding_lot_id'] === (int) $lot->getKey())>{{ $lot->lot_no }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @else
+                    <label class="min-w-56 flex-1 text-xs font-semibold text-slate-700">Project lot
+                        <select name="legacy_lot_id" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                            <option value="">Select a lot</option>
+                            @foreach ($context['legacy_lots'] as $lot)
+                                <option value="{{ $lot->getKey() }}" @selected($sourceIds['legacy_lot_id'] === (int) $lot->getKey())>{{ $lot->lot_name }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                @endif
+                <button class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Load lot items</button>
+            </form>
+        @endif
 
-            <section class="space-y-3 border-t border-slate-100 pt-4">
-                <h2 class="text-sm font-bold text-slate-900">Inventory item</h2>
-                <select name="catalog_item_id" required data-inventory-results class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    <option value="">{{ $inventoryItems->isEmpty() ? 'No eligible Inventory items found for this project' : 'Select an Inventory item' }}</option>
-                    @foreach ($inventoryItems as $item)
-                        <option value="{{ $item->getKey() }}" data-description="{{ $item->description ?: $item->item_name }}" data-unit="{{ $item->unit }}" data-sku="{{ $item->item_id }}">{{ $item->item_id }} · {{ $item->item_name }}</option>
-                    @endforeach
-                </select>
-                <p data-item-preview class="text-xs text-slate-600">
-                    @if ($inventoryItems->isNotEmpty())
-                        {{ $inventoryItems->count() }} eligible Inventory item(s) loaded for this project. Project allocated items are listed first.
-                    @else
-                        No active Inventory items are allocated to this project or available in the shared catalog.
-                    @endif
-                </p>
+        @if ($context['lot'] instanceof \App\Models\ProjectLot && $context['bidding'] !== null)
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="allocated-items-heading">
+                <div class="border-b border-slate-100 px-4 py-3">
+                    <h2 id="allocated-items-heading" class="text-sm font-bold text-slate-900">Project key stages and allocated items</h2>
+                    <p class="mt-1 text-xs text-slate-500">Enter each purchase on its allocated project item. Save another line for the same item when purchases have different prices.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[1500px] text-left text-xs">
+                        <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                            <tr><th class="px-3 py-3">Key stage / item</th><th class="px-3 py-3">Project qty</th><th class="px-3 py-3">Supplier / factory</th><th class="px-3 py-3">Type</th><th class="px-3 py-3">Qty allocated</th><th class="px-3 py-3">Unit cost</th><th class="px-3 py-3">Currency</th><th class="px-3 py-3">Rate to PHP</th><th class="px-3 py-3">Source reference</th><th class="px-3 py-3">Allocation key</th><th class="px-3 py-3"></th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @php($hasAllocatedItems = false)
+                            @foreach ($keyStages as $stage)
+                                <tr class="bg-emerald-50"><th colspan="11" class="px-3 py-2 text-left font-bold text-emerald-950">{{ $stage->name ?: ($stage->package_no ? 'Key stage '.$stage->package_no : 'Key stage '.$stage->getKey()) }}</th></tr>
+                                @forelse ($stage->items as $projectItem)
+                                    @php($hasAllocatedItems = true)
+                                    @include('finance.ppl_forms.partials.factory-cost-project-item-row', ['projectItem' => $projectItem, 'stageLabel' => $stage->name ?: 'Key stage '.$stage->getKey()])
+                                @empty
+                                    <tr><td colspan="11" class="px-3 py-3 text-slate-500">No items allocated to this key stage.</td></tr>
+                                @endforelse
+                            @endforeach
+                            @if ($ungroupedProjectItems->isNotEmpty())
+                                <tr class="bg-slate-100"><th colspan="11" class="px-3 py-2 text-left font-bold text-slate-800">Items without a key stage</th></tr>
+                                @foreach ($ungroupedProjectItems as $projectItem)
+                                    @php($hasAllocatedItems = true)
+                                    @include('finance.ppl_forms.partials.factory-cost-project-item-row', ['projectItem' => $projectItem, 'stageLabel' => 'Unassigned'])
+                                @endforeach
+                            @endif
+                            @unless ($hasAllocatedItems)
+                                <tr><td colspan="11" class="px-4 py-10 text-center text-sm text-slate-500">No allocated project items were found for this lot.</td></tr>
+                            @endunless
+                        </tbody>
+                    </table>
+                </div>
             </section>
-
-            <section class="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">
-                <label class="text-xs font-semibold text-slate-700">Supplier / factory<input name="supplier_name" required maxlength="255" value="{{ old('supplier_name') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Cost type<select name="cost_type" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="quote" @selected(old('cost_type', 'quote') === 'quote')>Quote estimate</option><option value="actual" @selected(old('cost_type') === 'actual')>Invoice actual</option></select></label>
-                <label class="text-xs font-semibold text-slate-700">Quantity allocated<input name="quantity" type="number" min="0.001" step="0.001" value="{{ old('quantity') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Unit cost<input name="unit_cost" type="number" min="0" step="0.0001" value="{{ old('unit_cost') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Currency<input name="currency" required minlength="3" maxlength="3" pattern="[A-Z]{3}" value="{{ old('currency', 'PHP') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Exchange rate to PHP<input name="exchange_rate_php" type="number" min="0.000001" step="0.000001" value="{{ old('exchange_rate_php') }}" placeholder="PHP is fixed at 1" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Cost source / invoice reference<input name="source_reference" maxlength="255" value="{{ old('source_reference') }}" placeholder="Required for invoice actuals" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-                <label class="text-xs font-semibold text-slate-700">Source allocation key<input name="source_allocation_key" maxlength="160" value="{{ old('source_allocation_key') }}" placeholder="Unique PO / invoice allocation ID" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
-            </section>
-
-            <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Quote estimates and invoice actuals remain separate. PHP amounts use the saved exchange rate. Inventory balances and delivery records are not changed.</p>
-            <button class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Save Factory Cost</button>
-        </form>
+        @elseif ($context['lot'] !== null)
+            <p class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">This lot does not have key stage items linked to the bidding inventory table.</p>
+        @else
+            <p class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">Choose a project lot above to load its key stages and allocated items.</p>
+        @endif
     </div>
-
-    <script>
-        const inventorySelect = document.querySelector('[data-inventory-results]');
-        const itemPreview = document.querySelector('[data-item-preview]');
-        inventorySelect?.addEventListener('change', () => {
-            const item = inventorySelect.selectedOptions[0];
-            if (item?.value) {
-                itemPreview.textContent = `${item.dataset.sku} · ${item.dataset.description} · ${item.dataset.unit || ''}`;
-            }
-        });
-    </script>
-
 </x-finance_app-layout>

@@ -6,6 +6,7 @@ use App\Http\Requests\ImportPplFormRequest;
 use App\Http\Requests\StorePplFactoryCostLineRequest;
 use App\Http\Requests\StorePplFormRequest;
 use App\Http\Requests\UpdatePplFormRequest;
+use App\Models\BiddingKeyStage;
 use App\Models\Company;
 use App\Models\Lot as LegacyLot;
 use App\Models\MmcPplSourceLink;
@@ -15,6 +16,7 @@ use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectFinancialPlan;
 use App\Models\ProjectInformation;
+use App\Models\ProjectItem;
 use App\Models\ProjectLifecycleTrack;
 use App\Models\ProjectLot;
 use App\Services\AdminAuditLogger;
@@ -299,20 +301,34 @@ class PplFormController extends Controller
         $sourceIds = $this->validatedFactoryCostSourceIds($request);
         $context = $this->factoryCostEntryContext($sourceIds, $company);
         $sourceIds = $context['source_ids'];
-        $catalogProjectId = $context['bidding']?->getKey() ?? $context['project']?->project_information_id;
-        $inventoryQuery = CatalogItem::query()->where('active', true);
-        if ($catalogProjectId === null) {
-            $inventoryQuery->whereNull('project_id');
-        } else {
-            $inventoryQuery->where(fn ($items) => $items->whereNull('project_id')->orWhere('project_id', $catalogProjectId));
-            $inventoryQuery->orderByRaw('CASE WHEN project_id = ? THEN 0 ELSE 1 END', [$catalogProjectId]);
+        $keyStages = collect();
+        $ungroupedProjectItems = collect();
+        if ($context['lot'] instanceof ProjectLot && $context['bidding'] !== null) {
+            $keyStages = BiddingKeyStage::query()->where('project_id', $context['bidding']->getKey())
+                ->where('lot_id', $context['lot']->getKey())
+                ->with(['items' => fn ($items) => $items->where('lot_id', $context['lot']->getKey())->with('catalogItem')])
+                ->orderBy('id')->get();
+            $ungroupedProjectItems = ProjectItem::query()->where('lot_id', $context['lot']->getKey())
+                ->whereNull('keystage_id')->with('catalogItem')->orderBy('item_no')->get();
         }
-        $inventoryItems = $inventoryQuery->orderBy('item_name')->get(['id', 'item_id', 'item_name', 'description', 'unit']);
+        $linkedForm = $this->verifiedFactoryCostPplForm(
+            array_intersect_key($sourceIds, array_flip(['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id'])),
+            (int) $company->company_id,
+        );
+        $projectItemIds = $keyStages->flatMap(fn (BiddingKeyStage $stage) => $stage->items->pluck('id'))
+            ->merge($ungroupedProjectItems->pluck('id'))->unique();
+        $existingFactoryCostLines = $linkedForm === null || $projectItemIds->isEmpty()
+            ? collect()
+            : PplFactoryCostLine::query()->where('company_id', $company->company_id)
+                ->where('ppl_form_id', $linkedForm->getKey())->whereIn('project_item_id', $projectItemIds)
+                ->orderBy('id')->get()->groupBy('project_item_id');
 
         return view('finance.ppl_forms.factory-cost-entry', [
             'context' => $context,
             'sourceIds' => $sourceIds,
-            'inventoryItems' => $inventoryItems,
+            'keyStages' => $keyStages,
+            'ungroupedProjectItems' => $ungroupedProjectItems,
+            'existingFactoryCostLines' => $existingFactoryCostLines,
         ]);
     }
 
@@ -328,7 +344,7 @@ class PplFormController extends Controller
         $sourceIds = $this->validatedFactoryCostSourceIds($request);
         $sourceIds = $this->factoryCostEntryContext($sourceIds, $company, true)['source_ids'];
         $validated = $request->validate([
-            'catalog_item_id' => ['required', 'integer', 'exists:items,id'],
+            'project_item_id' => ['required', 'integer', 'exists:project_items,id'],
             'supplier_name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999999.999'],
             'unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
@@ -344,6 +360,7 @@ class PplFormController extends Controller
 
         $form = DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit): PplForm {
             $context = $this->factoryCostEntryContext($sourceIds, $company, true);
+            abort_unless($context['lot'] instanceof ProjectLot && $context['bidding'] !== null, 404);
             $linkSourceIds = array_intersect_key($sourceIds, array_flip(['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id']));
             $form = $this->verifiedFactoryCostPplForm($linkSourceIds, (int) $company->company_id);
             if ($form === null) {
@@ -375,8 +392,14 @@ class PplFormController extends Controller
                 $audit->record($request->user(), $contextEvent, 'ppl_form', $form->getKey(), $contextMessage, (int) $company->company_id, $linkSourceIds);
             }
 
-            $item = $this->factoryCostCatalogItem($form, (int) $company->company_id, (int) $validated['catalog_item_id']);
-            $attributes = $this->factoryCostAttributes($validated, $item, (int) $company->company_id, $form);
+            $projectItem = ProjectItem::query()->with(['catalogItem', 'keyStage'])
+                ->where('lot_id', $context['lot']?->getKey())
+                ->whereKey((int) $validated['project_item_id'])->firstOrFail();
+            if ($projectItem->keyStage !== null) {
+                abort_unless((int) $projectItem->keyStage->project_id === (int) $context['bidding']?->getKey()
+                    && (int) $projectItem->keyStage->lot_id === (int) $context['lot']?->getKey(), 404);
+            }
+            $attributes = $this->factoryCostAttributesFromProjectItem($validated, $projectItem, (int) $company->company_id, $form);
             $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
             $line = $form->factoryCostLines()->create($attributes);
             $audit->record($request->user(), 'ppl.factory_cost.created', 'ppl_factory_cost_line', $line->getKey(), 'Factory cost line recorded.', (int) $company->company_id, ['ppl_form_id' => $form->getKey(), 'cost_type' => $line->cost_type, 'source_reference' => $line->source_reference]);
@@ -748,6 +771,35 @@ class PplFormController extends Controller
             'currency' => $validated['currency'],
             'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
             'cost_type' => $validated['cost_type'], 'source_reference' => $validated['source_reference'] ?? null,
+            'source_allocation_key' => $validated['source_allocation_key'] ?? null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function factoryCostAttributesFromProjectItem(array $validated, ProjectItem $projectItem, int $companyId, PplForm $form): array
+    {
+        $catalogItem = $projectItem->catalogItem;
+
+        return [
+            'company_id' => $companyId,
+            'ppl_form_id' => $form->getKey(),
+            'catalog_item_id' => $projectItem->catalog_item_id,
+            'project_item_id' => $projectItem->getKey(),
+            'keystage_id' => $projectItem->keystage_id,
+            'project_code' => $form->project_code,
+            'project_title' => $form->project_title,
+            'lot_number' => $form->lot_number,
+            'region' => $form->region,
+            'item_code' => $catalogItem?->item_id ?: ($projectItem->item_no === null ? 'PROJECT-ITEM-'.$projectItem->getKey() : 'ITEM-'.$projectItem->item_no),
+            'description' => $projectItem->item_description ?: $catalogItem?->description ?: $catalogItem?->item_name ?: 'Project item',
+            'unit' => $projectItem->unit ?: $catalogItem?->unit ?: '—',
+            'supplier_name' => $validated['supplier_name'],
+            'quantity' => $validated['quantity'] ?? null,
+            'unit_cost' => $validated['unit_cost'] ?? null,
+            'currency' => $validated['currency'],
+            'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'cost_type' => $validated['cost_type'],
+            'source_reference' => $validated['source_reference'] ?? null,
             'source_allocation_key' => $validated['source_allocation_key'] ?? null,
         ];
     }

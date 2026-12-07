@@ -1,12 +1,15 @@
 <?php
 
+use App\Models\BiddingKeyStage;
 use App\Models\Company;
 use App\Models\MmcPplSourceLink;
 use App\Models\New\Item as CatalogItem;
 use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
+use App\Models\ProjectItem;
 use App\Models\ProjectLifecycleTrack;
+use App\Models\ProjectLot;
 use App\Models\User;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
@@ -120,7 +123,7 @@ it('shows an icon-only Factory Cost input button that opens the selected PPL cos
     ]))->assertOk()->assertSee('Input Factory Cost');
 });
 
-it('opens direct cost entry and saves against the selected project without a PPL search', function () {
+it('opens direct cost entry and saves allocated project items by key stage', function () {
     $user = $this->signInBiddingUser('finance');
     $company = $user->currentCompany();
     $track = financeLifecycleTrack($company, $user);
@@ -132,7 +135,7 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
     ];
-    $item = CatalogItem::query()->create([
+    $catalogItem = CatalogItem::query()->create([
         'code_prefix' => 'FC',
         'item_name' => 'Direct entry test item',
         'description' => 'Direct entry description',
@@ -141,42 +144,63 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'supplier_price' => '888.00',
         'active' => true,
     ]);
-    $item->forceFill(['project_id' => $track->project_information_id])->save();
-    $differentTrack = financeLifecycleTrack($company, $user);
-    $sharedItem = CatalogItem::query()->create([
-        'code_prefix' => 'FC',
-        'item_name' => 'Shared inventory item',
-        'description' => 'Available to MMC projects',
+    $lot = ProjectLot::query()->create([
+        'project_id' => $track->project_information_id,
+        'lot_no' => 'Lot 1',
+        'region' => 'NCR',
+    ]);
+    $keyStage = BiddingKeyStage::query()->create([
+        'project_id' => $track->project_information_id,
+        'lot_id' => $lot->getKey(),
+        'name' => 'Key Stage 1',
+    ]);
+    $projectItem = ProjectItem::query()->create([
+        'lot_id' => $lot->getKey(),
+        'item_no' => 1,
+        'item_description' => 'Allocated item description',
+        'unit' => 'pcs',
+        'quantity' => '5.00',
+        'keystage_id' => $keyStage->getKey(),
+        'catalog_item_id' => $catalogItem->getKey(),
+    ]);
+    ProjectItem::query()->create([
+        'lot_id' => $lot->getKey(),
+        'item_no' => 2,
+        'item_description' => 'Second allocated item',
         'unit' => 'box',
-        'price' => '10.00',
-        'supplier_price' => '9.00',
-        'active' => true,
+        'quantity' => '2.00',
+        'keystage_id' => $keyStage->getKey(),
     ]);
-    $otherProjectItem = CatalogItem::query()->create([
-        'code_prefix' => 'FC',
-        'item_name' => 'Other project inventory item',
-        'description' => 'Not allocated to this project',
+    $differentTrack = financeLifecycleTrack($company, $user);
+    $otherLot = ProjectLot::query()->create([
+        'project_id' => $differentTrack->project_information_id,
+        'lot_no' => 'Lot 2',
+    ]);
+    ProjectItem::query()->create([
+        'lot_id' => $otherLot->getKey(),
+        'item_no' => 1,
+        'item_description' => 'Other project allocated item',
         'unit' => 'set',
-        'price' => '20.00',
-        'supplier_price' => '19.00',
-        'active' => true,
+        'quantity' => '1.00',
     ]);
-    $otherProjectItem->forceFill(['project_id' => $differentTrack->project_information_id])->save();
 
     $this->get(route('finance.ppl.factory_cost_entry', $source))
         ->assertOk()
         ->assertSee('Input Factory Cost')
         ->assertSee($project->project_name)
-        ->assertSee($item->item_id.' · '.$item->item_name)
-        ->assertSee($sharedItem->item_id.' · '.$sharedItem->item_name)
-        ->assertDontSee($otherProjectItem->item_name)
-        ->assertDontSee('Search project, lot, item, supplier, or reference');
+        ->assertSee('Key Stage 1')
+        ->assertSee('Allocated item description')
+        ->assertSee('Second allocated item')
+        ->assertDontSee($catalogItem->item_name)
+        ->assertDontSee('Other project allocated item')
+        ->assertDontSee('Search SKU or item name')
+        ->assertSee('Qty allocated');
 
     $this->get(route('finance.ppl.factory_cost_entry', array_replace($source, ['track_id' => $differentTrack->getKey()])))
         ->assertNotFound();
 
     $this->post(route('finance.ppl.factory_cost_entry.store'), $source + [
-        'catalog_item_id' => $item->getKey(),
+        'project_item_id' => $projectItem->getKey(),
         'supplier_name' => 'Direct Entry Supplier',
         'quantity' => '5.000',
         'unit_cost' => '2.0000',
@@ -184,13 +208,20 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'cost_type' => 'actual',
         'source_reference' => 'DIRECT-INV-1',
         'source_allocation_key' => 'DIRECT-INV-1-PROJECT',
-    ])->assertRedirect(route('finance.ppl.factory_cost_entry', $source));
+    ])->assertRedirect(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $project->getKey(),
+        'project_information_id' => $track->project_information_id,
+        'bidding_lot_id' => $lot->getKey(),
+        'track_id' => $track->getKey(),
+    ]));
 
     $form = PplForm::query()->where('company_id', $company->company_id)->where('project_code', $project->project_code)->firstOrFail();
     $this->assertDatabaseHas('ppl_factory_cost_lines', [
         'company_id' => $company->company_id,
         'ppl_form_id' => $form->getKey(),
-        'item_code' => $item->item_id,
+        'project_item_id' => $projectItem->getKey(),
+        'keystage_id' => $keyStage->getKey(),
+        'item_code' => $catalogItem->item_id,
         'source_reference' => 'DIRECT-INV-1',
     ]);
     $this->assertDatabaseHas('mmc_ppl_source_links', [

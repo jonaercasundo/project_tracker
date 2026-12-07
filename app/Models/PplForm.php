@@ -76,6 +76,11 @@ class PplForm extends Model
         return $this->hasMany(ProjectFinancialPlan::class, 'ppl_form_id');
     }
 
+    public function factoryCostLines(): HasMany
+    {
+        return $this->hasMany(PplFactoryCostLine::class, 'ppl_form_id');
+    }
+
     protected $casts = [
         'bid_opening' => 'date',
         'ntp_date' => 'date',

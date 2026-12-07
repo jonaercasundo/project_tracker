@@ -699,6 +699,12 @@ Route::middleware(['auth', 'active.user'])->group(function () {
                 ->whereNumber('id')->name('ppl_forms.edit');
             Route::put('/ppl-forms/{id}', [PplFormController::class, 'update'])
                 ->whereNumber('id')->name('ppl_forms.update');
+            Route::get('/ppl-forms/{id}/factory-cost/inventory-items', [PplFormController::class, 'inventoryItems'])
+                ->whereNumber('id')->name('ppl_forms.factory_cost.inventory');
+            Route::post('/ppl-forms/{id}/factory-cost/lines', [PplFormController::class, 'storeFactoryCostLine'])
+                ->whereNumber('id')->name('ppl_forms.factory_cost.lines.store');
+            Route::put('/ppl-forms/{id}/factory-cost/lines/{line}', [PplFormController::class, 'updateFactoryCostLine'])
+                ->whereNumber('id')->whereNumber('line')->name('ppl_forms.factory_cost.lines.update');
 
             // ✅ FIXED HERE
             Route::get('/ppl-forms/{id}', [PplFormController::class, 'show'])

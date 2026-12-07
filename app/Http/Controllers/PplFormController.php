@@ -3,25 +3,32 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ImportPplFormRequest;
+use App\Http\Requests\StorePplFactoryCostLineRequest;
 use App\Http\Requests\StorePplFormRequest;
 use App\Http\Requests\UpdatePplFormRequest;
 use App\Models\Lot as LegacyLot;
 use App\Models\MmcPplSourceLink;
+use App\Models\New\Item as CatalogItem;
+use App\Models\PplFactoryCostLine;
 use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectFinancialPlan;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLot;
+use App\Services\AdminAuditLogger;
 use App\Services\DashboardService;
 use App\Services\MmcPplSourceLinkService;
+use App\Services\PplFactoryCostService;
 use App\Services\PplFormFinancialSummary;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
@@ -258,7 +265,11 @@ class PplFormController extends Controller
                 ]);
         }
 
-        return view('finance.ppl_forms.create', compact('biddingProjects', 'legacyProjectLots'));
+        $factoryCostLines = collect();
+        $factoryCostTotals = ['quote_php' => null, 'actual_php' => null, 'quote_incomplete' => 0, 'actual_incomplete' => 0, 'quote_count' => 0, 'actual_count' => 0];
+        $factoryCostBudget = null;
+
+        return view('finance.ppl_forms.create', compact('biddingProjects', 'legacyProjectLots', 'factoryCostLines', 'factoryCostTotals'));
     }
 
     public function sourceMapping(ProjectInformation $bidding, ProjectLot $lot, Request $request, DashboardService $dashboards): JsonResponse
@@ -467,7 +478,7 @@ class PplFormController extends Controller
         return null;
     }
 
-    public function show(Request $request, DashboardService $dashboards, int $id): View
+    public function show(Request $request, DashboardService $dashboards, PplFactoryCostService $factoryCosts, int $id): View
     {
         $company = $dashboards->currentCompany($request->user(), $request->session());
         abort_unless($company?->code === 'MMC', 403);
@@ -515,10 +526,17 @@ class PplFormController extends Controller
                 ->where('ppl_form_id', $data->getKey())->with('latestVersion')->orderBy('id')->get();
         }
 
-        return view('finance.ppl_forms.show', compact('data', 'source', 'plans', 'financialSchemaIncomplete'));
+        $factoryCostLines = PplFactoryCostLine::query()->where('company_id', $company->company_id)
+            ->where('ppl_form_id', $data->getKey())->orderBy('id')->get();
+        $factoryCostTotals = $factoryCosts->totals($factoryCostLines);
+        $factoryCostBudget = $plans->count() === 1
+            ? $plans->first()->latestVersion?->calculation_results['factory_cost'] ?? null
+            : null;
+
+        return view('finance.ppl_forms.show', compact('data', 'source', 'plans', 'financialSchemaIncomplete', 'factoryCostLines', 'factoryCostTotals', 'factoryCostBudget'));
     }
 
-    public function edit(Request $request, DashboardService $dashboards, int $id): View
+    public function edit(Request $request, DashboardService $dashboards, PplFactoryCostService $factoryCosts, int $id): View
     {
         $company = $dashboards->currentCompany($request->user(), $request->session());
         abort_unless($company?->code === 'MMC', 403);
@@ -529,7 +547,129 @@ class PplFormController extends Controller
             $query->where(fn ($ownerQuery) => $ownerQuery->whereNull('company_id')->orWhere('company_id', $company->company_id));
         }
 
-        return view('finance.ppl_forms.edit', ['data' => $query->firstOrFail()]);
+        $data = $query->firstOrFail();
+        $factoryCostLines = PplFactoryCostLine::query()->where('company_id', $company->company_id)
+            ->where('ppl_form_id', $data->getKey())->orderBy('id')->get();
+        $factoryCostTotals = $factoryCosts->totals($factoryCostLines);
+        $linkedPlans = collect();
+        if (Schema::hasTable('project_financial_plans')
+            && Schema::hasTable('project_financial_plan_versions')
+            && Schema::hasColumn('project_financial_plans', 'company_id')
+            && Schema::hasColumn('project_financial_plans', 'ppl_form_id')) {
+            $linkedPlans = ProjectFinancialPlan::query()->forCompany((int) $company->company_id)
+                ->where('ppl_form_id', $data->getKey())->with('latestVersion')->get();
+        }
+        $factoryCostBudget = $linkedPlans->count() === 1
+            ? $linkedPlans->first()->latestVersion?->calculation_results['factory_cost'] ?? null
+            : null;
+
+        return view('finance.ppl_forms.edit', compact('data', 'factoryCostLines', 'factoryCostTotals', 'factoryCostBudget'));
+    }
+
+    public function inventoryItems(Request $request, DashboardService $dashboards, int $id): JsonResponse
+    {
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $form = PplForm::query()->where('company_id', $company->company_id)->whereKey($id)->firstOrFail();
+        $projectInformationId = MmcPplSourceLink::query()->where('company_id', $company->company_id)
+            ->where('ppl_form_id', $form->getKey())->where('match_status', 'verified')->value('project_information_id');
+        $search = trim((string) $request->query('q', ''));
+        abort_if(mb_strlen($search) < 2, 422, 'Enter at least two characters to search inventory.');
+
+        $items = CatalogItem::query()->where('active', true)
+            ->where(fn ($query) => $query->whereNull('project_id')->orWhere('project_id', $projectInformationId ?? 0))
+            ->where(fn ($query) => $query->where('item_id', 'like', '%'.$search.'%')->orWhere('item_name', 'like', '%'.$search.'%'))
+            ->orderBy('item_name')->limit(25)->get(['id', 'item_id', 'item_name', 'description', 'unit']);
+
+        return response()->json($items->map(fn (CatalogItem $item): array => [
+            'id' => $item->getKey(), 'sku' => $item->item_id, 'name' => $item->item_name,
+            'description' => $item->description ?: $item->item_name, 'unit' => $item->unit,
+        ]));
+    }
+
+    public function storeFactoryCostLine(
+        StorePplFactoryCostLineRequest $request,
+        DashboardService $dashboards,
+        AdminAuditLogger $audit,
+        int $id,
+    ): RedirectResponse {
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $form = PplForm::query()->where('company_id', $company->company_id)->whereKey($id)->firstOrFail();
+        $validated = $request->validated();
+        $line = DB::transaction(function () use ($form, $validated, $company, $request, $audit): PplFactoryCostLine {
+            $form = PplForm::query()->where('company_id', $company->company_id)->whereKey($form->getKey())->lockForUpdate()->firstOrFail();
+            $item = $this->factoryCostCatalogItem($form, $company->company_id, (int) $validated['catalog_item_id']);
+            $attributes = $this->factoryCostAttributes($validated, $item, (int) $company->company_id, $form);
+            $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
+            $line = $form->factoryCostLines()->create($attributes);
+            $audit->record($request->user(), 'ppl.factory_cost.created', 'ppl_factory_cost_line', $line->getKey(), 'Factory cost line recorded.', (int) $company->company_id, ['ppl_form_id' => $form->getKey(), 'cost_type' => $line->cost_type, 'source_reference' => $line->source_reference]);
+
+            return $line;
+        });
+
+        return redirect()->route('ppl_forms.edit', ['id' => $form->getKey()])->with('success', 'Factory cost line saved.');
+    }
+
+    public function updateFactoryCostLine(
+        StorePplFactoryCostLineRequest $request,
+        DashboardService $dashboards,
+        AdminAuditLogger $audit,
+        int $id,
+        int $line,
+    ): RedirectResponse {
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $form = PplForm::query()->where('company_id', $company->company_id)->whereKey($id)->firstOrFail();
+        $validated = $request->validated();
+        DB::transaction(function () use ($form, $line, $validated, $company, $request, $audit): void {
+            $form = PplForm::query()->where('company_id', $company->company_id)->whereKey($form->getKey())->lockForUpdate()->firstOrFail();
+            $costLine = PplFactoryCostLine::query()->where('company_id', $company->company_id)
+                ->where('ppl_form_id', $form->getKey())->whereKey($line)->lockForUpdate()->firstOrFail();
+            $item = $this->factoryCostCatalogItem($form, (int) $company->company_id, (int) $validated['catalog_item_id']);
+            $attributes = $this->factoryCostAttributes($validated, $item, (int) $company->company_id, $form);
+            $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null, $costLine->getKey());
+            $before = $costLine->only(['supplier_name', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php', 'cost_type', 'source_reference', 'source_allocation_key']);
+            $costLine->update($attributes);
+            $audit->record($request->user(), 'ppl.factory_cost.updated', 'ppl_factory_cost_line', $costLine->getKey(), 'Factory cost line updated; prior values retained in the audit log.', (int) $company->company_id, ['before' => $before, 'after' => $costLine->only(array_keys($before))]);
+        });
+
+        return redirect()->route('ppl_forms.edit', ['id' => $form->getKey()])->with('success', 'Factory cost line updated.');
+    }
+
+    /** @return array<string, mixed> */
+    private function factoryCostAttributes(array $validated, CatalogItem $item, int $companyId, PplForm $form): array
+    {
+        return [
+            'company_id' => $companyId, 'ppl_form_id' => $form->getKey(), 'catalog_item_id' => $item->getKey(),
+            'project_code' => $form->project_code, 'project_title' => $form->project_title,
+            'lot_number' => $form->lot_number, 'region' => $form->region,
+            'item_code' => $item->item_id, 'description' => $item->description ?: $item->item_name,
+            'unit' => $item->unit ?: '—', 'supplier_name' => $validated['supplier_name'],
+            'quantity' => $validated['quantity'] ?? null, 'unit_cost' => $validated['unit_cost'] ?? null,
+            'currency' => $validated['currency'],
+            'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'cost_type' => $validated['cost_type'], 'source_reference' => $validated['source_reference'] ?? null,
+            'source_allocation_key' => $validated['source_allocation_key'] ?? null,
+        ];
+    }
+
+    private function factoryCostCatalogItem(PplForm $form, int $companyId, int $itemId): CatalogItem
+    {
+        $projectInformationId = MmcPplSourceLink::query()->where('company_id', $companyId)
+            ->where('ppl_form_id', $form->getKey())->where('match_status', 'verified')->value('project_information_id');
+
+        return CatalogItem::query()->where('active', true)->whereKey($itemId)
+            ->where(fn ($query) => $query->whereNull('project_id')->orWhere('project_id', $projectInformationId ?? 0))
+            ->firstOrFail();
+    }
+
+    private function rejectDuplicateFactoryAllocation(int $companyId, ?string $key, ?int $ignoreId = null): void
+    {
+        if ($key !== null && PplFactoryCostLine::query()->where('company_id', $companyId)
+            ->where('source_allocation_key', $key)->when($ignoreId !== null, fn ($query) => $query->whereKeyNot($ignoreId))->exists()) {
+            throw ValidationException::withMessages(['source_allocation_key' => 'This source allocation is already charged to a PPL Factory Cost line.']);
+        }
     }
 
     public function update(UpdatePplFormRequest $request, DashboardService $dashboards, int $id)
@@ -544,7 +684,12 @@ class PplFormController extends Controller
                 $query->where(fn ($ownerQuery) => $ownerQuery->whereNull('company_id')->orWhere('company_id', $company->company_id));
             }
 
-            $query->lockForUpdate()->firstOrFail()->update($request->validated());
+            $form = $query->lockForUpdate()->firstOrFail();
+            if ($form->factoryCostLines()->exists() && collect(['project_code', 'project_title', 'lot_number', 'region'])
+                ->contains(fn (string $field): bool => (string) $form->getAttribute($field) !== (string) $request->validated($field, $form->getAttribute($field)))) {
+                throw ValidationException::withMessages(['project_code' => 'Project, lot, and region are locked while factory cost lines are attached. Review or remove the cost lines before changing this PPL context.']);
+            }
+            $form->update($request->validated());
         });
 
         return redirect()->route('ppl_forms.show', ['id' => $id] + $request->query())

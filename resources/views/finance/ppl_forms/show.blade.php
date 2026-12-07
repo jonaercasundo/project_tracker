@@ -133,6 +133,8 @@
         </section>
     @endforeach
 
+    @include('finance.ppl_forms._factory-costs')
+
     <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="derived-heading">
         <h2 id="derived-heading" class="text-sm font-bold text-slate-800">Workbook-derived and supplementary fields</h2>
         <dl class="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

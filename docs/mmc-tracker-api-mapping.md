@@ -63,3 +63,4 @@ The existing PPL import mapping is keyed by a file fingerprint and maps to finan
 - Archived/deleted source rows preserve linked delivery, DR, inventory, billing, and audit records.
 - Admin status shows last run, current state, counts, cursor/update time, and actionable failures; retry targets failed work safely.
 - API credentials stay outside source control and webhook events pass signature and replay checks before queueing.
+            

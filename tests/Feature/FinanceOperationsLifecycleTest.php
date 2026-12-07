@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Company;
+use App\Models\MmcPplSourceLink;
+use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLifecycleTrack;
@@ -74,6 +76,36 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
         ->assertDontSee('Record award reversal')
         ->assertDontSee('Document control')
         ->assertDontSee('Documents');
+});
+
+it('shows an icon-only Factory Cost input button for a verified linked PPL form', function () {
+    $user = $this->signInBiddingUser('finance');
+    $company = $user->currentCompany();
+    $track = financeLifecycleTrack($company, $user);
+    $form = PplForm::query()->create([
+        'company_id' => $company->company_id,
+        'project_code' => 'FC-LINKED-1',
+        'lot_number' => 'Lot 1',
+        'project_title' => 'Linked Factory Cost Project',
+        'region' => 'NCR',
+    ]);
+    MmcPplSourceLink::query()->create([
+        'company_id' => $company->company_id,
+        'ppl_form_id' => $form->getKey(),
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'match_status' => 'verified',
+        'match_origin' => 'manual',
+        'confirmed_by' => $user->user_id,
+        'confirmed_at' => now(),
+    ]);
+
+    $this->get(route('finance.operations.lifecycle.index'))
+        ->assertOk()
+        ->assertSee('aria-label="Input Factory Cost"', false)
+        ->assertSee('title="Input Factory Cost"', false)
+        ->assertSee(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading', false)
+        ->assertDontSee('>Input Factory Cost<', false);
 });
 
 it('opens project-only finance list entries in a read-only project view', function () {

@@ -57,6 +57,10 @@
                                 $stageIndex = array_search($display['effective_stage'], $stages, true);
                                 $stagePercent = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
                                 $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
+                                $factoryCostForm = ($record['factory_cost_forms'] ?? collect())->first();
+                                $factoryCostUrl = $factoryCostForm
+                                    ? route('ppl_forms.edit', ['id' => $factoryCostForm->getKey()]).'#factory-cost-heading'
+                                    : route('ppl_forms.index', ['search' => $project?->project_code ?? $bidding?->project_code ?? $title]);
                             @endphp
                             <tr class="align-top hover:bg-slate-50/70">
                                 <td class="max-w-[280px] px-4 py-4">
@@ -77,7 +81,19 @@
                                     @if ($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif
                                 </td>
                                 <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>
-                                <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $readOnly ? 'View' : ($track ? 'Details' : 'View') }}</a></td>
+                                <td class="px-4 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $readOnly ? 'View' : ($track ? 'Details' : 'View') }}</a>
+                                        @if ($readOnly)
+                                            <a href="{{ $factoryCostUrl }}" title="Input Factory Cost" aria-label="Input Factory Cost" class="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 transition hover:bg-emerald-100 focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2">
+                                                <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <circle cx="12" cy="12" r="9" />
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15.5 8.5c-.6-.7-1.5-1-2.7-1-1.5 0-2.5.8-2.5 1.9 0 2.8 5.4 1.1 5.4 4 0 1.2-1.1 2.1-2.8 2.1-1.2 0-2.2-.4-2.9-1.2M12 6v12" />
+                                                </svg>
+                                            </a>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>

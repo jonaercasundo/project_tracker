@@ -8,6 +8,7 @@ use App\Models\Delivery;
 use App\Models\DeliveryBillingRecord;
 use App\Models\Lot;
 use App\Models\MmcPplSourceLink;
+use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLifecycleEvent;
@@ -283,6 +284,7 @@ class OperationsLifecycleController extends Controller
                 return $row;
             });
         }
+        $pageRows = $this->attachFactoryCostForms($pageRows, $company);
         $records = new LengthAwarePaginator(
             $pageRows,
             $sourceRows->count(),
@@ -297,6 +299,57 @@ class OperationsLifecycleController extends Controller
             'stages' => array_keys(config('project_lifecycle.stages')),
             'readOnly' => request()->routeIs('finance.operations.lifecycle.*'),
         ]);
+    }
+
+    /**
+     * Add verified, company-owned PPL forms to their corresponding finance project rows.
+     *
+     * @param  Collection<int, array<string, mixed>>  $rows
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function attachFactoryCostForms(Collection $rows, Company $company): Collection
+    {
+        if (! request()->routeIs('finance.operations.lifecycle.*')
+            || $rows->isEmpty()
+            || ! Schema::hasTable('mmc_ppl_source_links')
+            || ! Schema::hasTable('ppl_factory_cost_lines')
+            || ! Schema::hasColumn('ppl_forms', 'company_id')) {
+            return $rows;
+        }
+
+        $projectIds = $rows->pluck('project')->filter()->pluck('project_id')->unique()->values();
+        $biddingIds = $rows->pluck('bidding')->filter()->map(fn (ProjectInformation $bidding): int => (int) $bidding->getKey())->unique()->values();
+        $links = MmcPplSourceLink::query()
+            ->where('company_id', $company->company_id)
+            ->where('match_status', 'verified')
+            ->where(fn ($query) => $query
+                ->when($projectIds->isNotEmpty(), fn ($matches) => $matches->whereIn('project_id', $projectIds))
+                ->when($biddingIds->isNotEmpty(), fn ($matches) => $matches->orWhereIn('project_information_id', $biddingIds)))
+            ->with(['pplForm' => fn ($forms) => $forms
+                ->where('company_id', $company->company_id)
+                ->withCount(['factoryCostLines' => fn ($lines) => $lines->where('company_id', $company->company_id)])])
+            ->get();
+
+        return $rows->map(function (array $row) use ($links): array {
+            $track = $row['track'];
+            $projectId = $row['project']?->project_id;
+            $biddingId = $row['bidding']?->getKey();
+            $row['factory_cost_forms'] = $links->filter(function (MmcPplSourceLink $link) use ($track, $projectId, $biddingId): bool {
+                if ($link->pplForm === null
+                    || ($projectId !== null && (int) $link->project_id !== (int) $projectId)
+                    || ($biddingId !== null && (int) $link->project_information_id !== (int) $biddingId)) {
+                    return false;
+                }
+
+                if ($track?->legacy_lot_id !== null && (int) $link->legacy_lot_id !== (int) $track->legacy_lot_id) {
+                    return false;
+                }
+
+                return $track?->bidding_lot_id === null || (int) $link->bidding_lot_id === (int) $track->bidding_lot_id;
+            })->map(fn (MmcPplSourceLink $link): PplForm => $link->pplForm)->values();
+
+            return $row;
+        });
     }
 
     /**

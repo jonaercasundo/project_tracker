@@ -247,6 +247,7 @@ it('shows implementation allocations from the matching lot when bidding items ar
     Schema::create('item', function (Blueprint $table): void {
         $table->increments('item_id');
         $table->string('item_name');
+        $table->string('unit')->nullable();
         $table->decimal('supplier_price', 15, 2)->nullable();
     });
     Schema::create('package_content', function (Blueprint $table): void {
@@ -255,15 +256,20 @@ it('shows implementation allocations from the matching lot when bidding items ar
         $table->integer('qty');
     });
 
+    $selectedAllocation = null;
     foreach (['11' => 'Selected allocation', '12' => 'Different lot allocation'] as $number => $itemName) {
         $lotId = DB::table('lot')->insertGetId(['project_id' => $track->project_id, 'lot_name' => $number, 'contract_no' => 'Contract '.$number]);
         $stageId = DB::table('keystage')->insertGetId(['lot_id' => $lotId, 'keystage_num' => 2, 'description' => 'Stage for lot '.$number]);
         $packageId = DB::table('package')->insertGetId(['keystage_id' => $stageId, 'package_num' => 1]);
         $itemId = DB::table('item')->insertGetId([
             'item_name' => $itemName,
+            'unit' => 'set',
             'supplier_price' => $number === 11 ? '1250.50' : '9999.00',
         ]);
         DB::table('package_content')->insert(['package_id' => $packageId, 'item_id' => $itemId, 'qty' => 5]);
+        if ($number === 11) {
+            $selectedAllocation = ['package_id' => $packageId, 'item_id' => $itemId, 'stage_id' => $stageId];
+        }
     }
 
     $this->get(route('finance.ppl.factory_cost_entry', [
@@ -275,11 +281,44 @@ it('shows implementation allocations from the matching lot when bidding items ar
         ->assertSee('Stage for lot 11')
         ->assertSee('Selected allocation')
         ->assertSee('Qty per package')
-        ->assertSee('Supplier price (PHP)')
-        ->assertSee('1,250.50')
-        ->assertDontSee('9,999.00')
+        ->assertSee('Factory / supplier')
+        ->assertSee('Supplier unit price')
+        ->assertSee('name="implementation_item_id"', false)
         ->assertDontSee('Stage for lot 12')
         ->assertDontSee('Different lot allocation');
+
+    $this->post(route('finance.ppl.factory_cost_entry.store'), [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+        'bidding_lot_id' => $biddingLot->getKey(),
+        'implementation_item_id' => $selectedAllocation['item_id'],
+        'implementation_package_id' => $selectedAllocation['package_id'],
+        'supplier_name' => 'Per Item Factory',
+        'quantity' => '5.000',
+        'unit_cost' => '125.5000',
+        'currency' => 'PHP',
+        'cost_type' => 'quote',
+        'source_reference' => 'QUOTE-ALLOC-1',
+    ])->assertRedirect(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'bidding_lot_id' => $biddingLot->getKey(),
+        'track_id' => $track->getKey(),
+    ]));
+
+    $this->assertDatabaseHas('ppl_factory_cost_lines', [
+        'item_code' => (string) $selectedAllocation['item_id'],
+        'description' => 'Selected allocation',
+        'implementation_item_id' => $selectedAllocation['item_id'],
+        'implementation_package_id' => $selectedAllocation['package_id'],
+        'implementation_keystage_id' => $selectedAllocation['stage_id'],
+        'supplier_name' => 'Per Item Factory',
+        'quantity' => '5.000',
+        'unit_cost' => '125.5000',
+        'currency' => 'PHP',
+        'cost_type' => 'quote',
+    ]);
 });
 
 it('rejects direct Factory Cost entry when the user lacks Finance permission or the project belongs to another company', function () {

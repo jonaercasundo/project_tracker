@@ -320,17 +320,23 @@ class PplFormController extends Controller
         $projectItemIds = $keyStages->flatMap(fn (BiddingKeyStage $stage) => $stage->items->pluck('id'))
             ->merge($ungroupedProjectItems->pluck('id'))->unique();
         $implementationAllocations = null;
+        $implementationAllocationLines = collect();
         if ($projectItemIds->isEmpty() && $context['project'] !== null && $context['lot'] !== null) {
-            $implementationLot = $context['lot'];
-            if ($implementationLot instanceof ProjectLot && Schema::hasTable('lot')) {
-                $lotNumber = $lifecycle->normalizeLotNumber((string) $implementationLot->lot_no);
-                $matches = $details->lots($context['project'])->get()->filter(
-                    fn (object $lot): bool => $lotNumber !== '' && $lifecycle->normalizeLotNumber((string) $lot->lot_name) === $lotNumber
-                );
-                $implementationLot = $matches->count() === 1 ? $matches->first() : null;
-            }
+            $implementationLot = $this->factoryCostImplementationLot($context, $details, $lifecycle);
             if ($implementationLot !== null && isset($implementationLot->lot_id)) {
                 $implementationAllocations = $details->lotPackageAllocations($context['project'], (int) $implementationLot->lot_id);
+                $allocationRows = ($implementationAllocations['items'] ?? collect())->flatten(1);
+                if ($linkedForm !== null && $allocationRows->isNotEmpty()) {
+                    $allocationPairs = $allocationRows->map(fn (object $item): array => [(int) $item->package_id, (int) $item->item_id]);
+                    $implementationAllocationLines = PplFactoryCostLine::query()
+                        ->where('company_id', $company->company_id)->where('ppl_form_id', $linkedForm->getKey())
+                        ->where(function ($query) use ($allocationPairs): void {
+                            foreach ($allocationPairs as [$packageId, $itemId]) {
+                                $query->orWhere(fn ($pair) => $pair->where('implementation_package_id', $packageId)->where('implementation_item_id', $itemId));
+                            }
+                        })->orderBy('id')->get()
+                        ->groupBy(fn (PplFactoryCostLine $line): string => $line->implementation_package_id.':'.$line->implementation_item_id);
+                }
             }
         }
         $existingFactoryCostLines = $linkedForm === null || $projectItemIds->isEmpty()
@@ -346,6 +352,7 @@ class PplFormController extends Controller
             'ungroupedProjectItems' => $ungroupedProjectItems,
             'existingFactoryCostLines' => $existingFactoryCostLines,
             'implementationAllocations' => $implementationAllocations,
+            'implementationAllocationLines' => $implementationAllocationLines,
         ]);
     }
 
@@ -354,6 +361,8 @@ class PplFormController extends Controller
         DashboardService $dashboards,
         MmcPplSourceLinkService $sourceLinks,
         AdminAuditLogger $audit,
+        ProjectDetailsService $details,
+        ProjectLifecycleService $lifecycle,
     ): RedirectResponse {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $dashboards->currentCompany($request->user(), $request->session());
@@ -361,7 +370,9 @@ class PplFormController extends Controller
         $sourceIds = $this->validatedFactoryCostSourceIds($request);
         $sourceIds = $this->factoryCostEntryContext($sourceIds, $company, true)['source_ids'];
         $validated = $request->validate([
-            'project_item_id' => ['required', 'integer', 'exists:project_items,id'],
+            'project_item_id' => ['nullable', 'integer', 'exists:project_items,id'],
+            'implementation_item_id' => ['nullable', 'integer'],
+            'implementation_package_id' => ['nullable', 'integer'],
             'supplier_name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999999.999'],
             'unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
@@ -375,7 +386,13 @@ class PplFormController extends Controller
             $validated['exchange_rate_php'] = '1';
         }
 
-        $form = DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit): PplForm {
+        $hasProjectItem = filled($validated['project_item_id'] ?? null);
+        $hasImplementationAllocation = filled($validated['implementation_item_id'] ?? null) && filled($validated['implementation_package_id'] ?? null);
+        if ($hasProjectItem === $hasImplementationAllocation) {
+            throw ValidationException::withMessages(['item' => 'Select one allocated project item.']);
+        }
+
+        $form = DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit, $details, $lifecycle, $hasProjectItem): PplForm {
             $context = $this->factoryCostEntryContext($sourceIds, $company, true);
             abort_unless($context['lot'] instanceof ProjectLot && $context['bidding'] !== null, 404);
             $linkSourceIds = array_intersect_key($sourceIds, array_flip(['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id']));
@@ -409,14 +426,19 @@ class PplFormController extends Controller
                 $audit->record($request->user(), $contextEvent, 'ppl_form', $form->getKey(), $contextMessage, (int) $company->company_id, $linkSourceIds);
             }
 
-            $projectItem = ProjectItem::query()->with(['catalogItem', 'keyStage'])
-                ->where('lot_id', $context['lot']?->getKey())
-                ->whereKey((int) $validated['project_item_id'])->firstOrFail();
-            if ($projectItem->keyStage !== null) {
-                abort_unless((int) $projectItem->keyStage->project_id === (int) $context['bidding']?->getKey()
-                    && (int) $projectItem->keyStage->lot_id === (int) $context['lot']?->getKey(), 404);
+            if ($hasProjectItem) {
+                $projectItem = ProjectItem::query()->with(['catalogItem', 'keyStage'])
+                    ->where('lot_id', $context['lot']?->getKey())
+                    ->whereKey((int) $validated['project_item_id'])->firstOrFail();
+                if ($projectItem->keyStage !== null) {
+                    abort_unless((int) $projectItem->keyStage->project_id === (int) $context['bidding']?->getKey()
+                        && (int) $projectItem->keyStage->lot_id === (int) $context['lot']?->getKey(), 404);
+                }
+                $attributes = $this->factoryCostAttributesFromProjectItem($validated, $projectItem, (int) $company->company_id, $form);
+            } else {
+                $implementationItem = $this->factoryCostImplementationAllocation($context, $validated, $details, $lifecycle);
+                $attributes = $this->factoryCostAttributesFromImplementationAllocation($validated, $implementationItem, (int) $company->company_id, $form);
             }
-            $attributes = $this->factoryCostAttributesFromProjectItem($validated, $projectItem, (int) $company->company_id, $form);
             $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
             $line = $form->factoryCostLines()->create($attributes);
             $audit->record($request->user(), 'ppl.factory_cost.created', 'ppl_factory_cost_line', $line->getKey(), 'Factory cost line recorded.', (int) $company->company_id, ['ppl_form_id' => $form->getKey(), 'cost_type' => $line->cost_type, 'source_reference' => $line->source_reference]);
@@ -810,6 +832,67 @@ class PplFormController extends Controller
             'item_code' => $catalogItem?->item_id ?: ($projectItem->item_no === null ? 'PROJECT-ITEM-'.$projectItem->getKey() : 'ITEM-'.$projectItem->item_no),
             'description' => $projectItem->item_description ?: $catalogItem?->description ?: $catalogItem?->item_name ?: 'Project item',
             'unit' => $projectItem->unit ?: $catalogItem?->unit ?: '—',
+            'supplier_name' => $validated['supplier_name'],
+            'quantity' => $validated['quantity'] ?? null,
+            'unit_cost' => $validated['unit_cost'] ?? null,
+            'currency' => $validated['currency'],
+            'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'cost_type' => $validated['cost_type'],
+            'source_reference' => $validated['source_reference'] ?? null,
+            'source_allocation_key' => $validated['source_allocation_key'] ?? null,
+        ];
+    }
+
+    private function factoryCostImplementationLot(array $context, ProjectDetailsService $details, ProjectLifecycleService $lifecycle): ?object
+    {
+        if (! ($context['lot'] instanceof ProjectLot) || $context['project'] === null || ! Schema::hasTable('lot')) {
+            return null;
+        }
+
+        $lotNumber = $lifecycle->normalizeLotNumber((string) $context['lot']->lot_no);
+        $matches = $details->lots($context['project'])->get()->filter(
+            fn (object $lot): bool => $lotNumber !== '' && $lifecycle->normalizeLotNumber((string) $lot->lot_name) === $lotNumber
+        );
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
+    private function factoryCostImplementationAllocation(
+        array $context,
+        array $validated,
+        ProjectDetailsService $details,
+        ProjectLifecycleService $lifecycle,
+    ): object {
+        $implementationLot = $this->factoryCostImplementationLot($context, $details, $lifecycle);
+        abort_unless($implementationLot !== null && isset($implementationLot->lot_id), 404);
+
+        $allocations = $details->lotPackageAllocations($context['project'], (int) $implementationLot->lot_id);
+        abort_unless($allocations !== null, 404);
+
+        $item = $allocations['items']->flatten(1)->first(fn (object $allocation): bool => (int) $allocation->package_id === (int) $validated['implementation_package_id']
+            && (int) $allocation->item_id === (int) $validated['implementation_item_id']
+        );
+        abort_unless($item !== null, 404);
+
+        return $item;
+    }
+
+    /** @return array<string, mixed> */
+    private function factoryCostAttributesFromImplementationAllocation(array $validated, object $item, int $companyId, PplForm $form): array
+    {
+        return [
+            'company_id' => $companyId,
+            'ppl_form_id' => $form->getKey(),
+            'implementation_item_id' => (int) $item->item_id,
+            'implementation_package_id' => (int) $item->package_id,
+            'implementation_keystage_id' => $item->keystage_id === null ? null : (int) $item->keystage_id,
+            'project_code' => $form->project_code,
+            'project_title' => $form->project_title,
+            'lot_number' => $form->lot_number,
+            'region' => $form->region,
+            'item_code' => (string) $item->item_id,
+            'description' => $item->item_name ?: 'Implementation item '.$item->item_id,
+            'unit' => $item->unit ?: '—',
             'supplier_name' => $validated['supplier_name'],
             'quantity' => $validated['quantity'] ?? null,
             'unit_cost' => $validated['unit_cost'] ?? null,

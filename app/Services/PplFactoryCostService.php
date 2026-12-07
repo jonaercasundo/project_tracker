@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\PplFactoryCostLine;
 use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
-use Illuminate\Database\Eloquent\Collection;
 
 class PplFactoryCostService
 {
@@ -21,10 +20,10 @@ class PplFactoryCostService
             ->toScale(2, RoundingMode::HALF_UP);
     }
 
-    /** @param Collection<int, PplFactoryCostLine> $lines
+    /** @param iterable<PplFactoryCostLine> $lines
      * @return array{quote_php: ?string, actual_php: ?string, quote_incomplete: int, actual_incomplete: int, quote_count: int, actual_count: int}
      */
-    public function totals(Collection $lines): array
+    public function totals(iterable $lines): array
     {
         $totals = ['quote' => BigDecimal::zero(), 'actual' => BigDecimal::zero()];
         $incomplete = ['quote' => 0, 'actual' => 0];

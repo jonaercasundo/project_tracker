@@ -50,6 +50,7 @@ use App\Http\Controllers\MmcPlatformMasterlistController;
 use App\Http\Controllers\MmcPplManagementController;
 use App\Http\Controllers\MmcPplWorkbookImportController;
 use App\Http\Controllers\OperationsLifecycleController;
+use App\Http\Controllers\PplFactoryCostController;
 use App\Http\Controllers\PplFormController;
 use App\Http\Controllers\ProductScanController;
 use App\Http\Controllers\ProfileController;
@@ -627,6 +628,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('finance.dashboard');
         Route::middleware('company.context:MMC')->prefix('/finance/ppl-management')->name('finance.ppl.')->group(function (): void {
             Route::get('/', [ProjectFinancialPlanController::class, 'dashboard'])->name('dashboard');
+            Route::get('/factory-costs', [PplFactoryCostController::class, 'index'])->name('factory_costs.index');
             Route::get('/sources', [MmcPplManagementController::class, 'sources'])->name('sources.index');
             Route::post('/sources/{pplForm}/confirm', [MmcPplManagementController::class, 'confirm'])->whereNumber('pplForm')->name('sources.confirm');
             Route::get('/analytics', [MmcPplManagementController::class, 'analytics'])->name('analytics');

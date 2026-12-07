@@ -132,16 +132,6 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
     ];
-    $this->get(route('finance.ppl.factory_cost_entry', $source))
-        ->assertOk()
-        ->assertSee('Input Factory Cost')
-        ->assertSee($project->project_name)
-        ->assertDontSee('Search project, lot, item, supplier, or reference');
-
-    $differentTrack = financeLifecycleTrack($company, $user);
-    $this->get(route('finance.ppl.factory_cost_entry', array_replace($source, ['track_id' => $differentTrack->getKey()])))
-        ->assertNotFound();
-
     $item = CatalogItem::query()->create([
         'code_prefix' => 'FC',
         'item_name' => 'Direct entry test item',
@@ -151,6 +141,19 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'supplier_price' => '888.00',
         'active' => true,
     ]);
+    $item->forceFill(['project_id' => $track->project_information_id])->save();
+
+    $this->get(route('finance.ppl.factory_cost_entry', $source))
+        ->assertOk()
+        ->assertSee('Input Factory Cost')
+        ->assertSee($project->project_name)
+        ->assertSee($item->item_id.' · '.$item->item_name)
+        ->assertDontSee('Search project, lot, item, supplier, or reference');
+
+    $differentTrack = financeLifecycleTrack($company, $user);
+    $this->get(route('finance.ppl.factory_cost_entry', array_replace($source, ['track_id' => $differentTrack->getKey()])))
+        ->assertNotFound();
+
     $this->get(route('finance.ppl.factory_cost_entry.inventory', $source + ['q' => 'Direct']))
         ->assertOk()
         ->assertJsonFragment(['sku' => $item->item_id, 'description' => 'Direct entry description', 'unit' => 'pcs']);

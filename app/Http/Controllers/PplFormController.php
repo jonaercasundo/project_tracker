@@ -308,6 +308,12 @@ class PplFormController extends Controller
         return view('finance.ppl_forms.factory-cost-entry', [
             'context' => $context,
             'sourceIds' => $sourceIds,
+            'allocatedItems' => $context['bidding'] === null
+                ? collect()
+                : CatalogItem::query()->where('active', true)
+                    ->where('project_id', $context['bidding']->getKey())
+                    ->orderBy('item_name')->limit(100)
+                    ->get(['id', 'item_id', 'item_name', 'description', 'unit']),
         ]);
     }
 

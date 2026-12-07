@@ -50,8 +50,19 @@
                     <input type="search" data-inventory-search placeholder="Search SKU or item name" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
                     <button type="button" data-inventory-search-button class="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white">Search Inventory</button>
                 </div>
-                <select name="catalog_item_id" required data-inventory-results class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="">Select an Inventory item</option></select>
-                <p data-item-preview class="text-xs text-slate-600">Item code, description, and unit will be copied from the selected Inventory record.</p>
+                <select name="catalog_item_id" required data-inventory-results class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="">{{ $allocatedItems->isEmpty() ? 'No project allocated items loaded; search Inventory above' : 'Select a project allocated item' }}</option>
+                    @foreach ($allocatedItems as $item)
+                        <option value="{{ $item->getKey() }}" data-description="{{ $item->description ?: $item->item_name }}" data-unit="{{ $item->unit }}" data-sku="{{ $item->item_id }}">{{ $item->item_id }} · {{ $item->item_name }}</option>
+                    @endforeach
+                </select>
+                <p data-item-preview class="text-xs text-slate-600">
+                    @if ($allocatedItems->isNotEmpty())
+                        {{ $allocatedItems->count() }} project allocated Inventory item(s) loaded. Search above to find other eligible items.
+                    @else
+                        No project allocated Inventory items were found. Search above for an eligible shared item.
+                    @endif
+                </p>
             </section>
 
             <section class="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2">

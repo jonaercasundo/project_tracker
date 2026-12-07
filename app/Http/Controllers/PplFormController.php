@@ -24,6 +24,8 @@ use App\Services\DashboardService;
 use App\Services\MmcPplSourceLinkService;
 use App\Services\PplFactoryCostService;
 use App\Services\PplFormFinancialSummary;
+use App\Services\ProjectDetailsService;
+use App\Services\ProjectLifecycleService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -293,7 +295,7 @@ class PplFormController extends Controller
         ]);
     }
 
-    public function factoryCostEntry(Request $request, DashboardService $dashboards): View
+    public function factoryCostEntry(Request $request, DashboardService $dashboards, ProjectDetailsService $details, ProjectLifecycleService $lifecycle): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $dashboards->currentCompany($request->user(), $request->session());
@@ -317,6 +319,20 @@ class PplFormController extends Controller
         );
         $projectItemIds = $keyStages->flatMap(fn (BiddingKeyStage $stage) => $stage->items->pluck('id'))
             ->merge($ungroupedProjectItems->pluck('id'))->unique();
+        $implementationAllocations = null;
+        if ($projectItemIds->isEmpty() && $context['project'] !== null && $context['lot'] !== null) {
+            $implementationLot = $context['lot'];
+            if ($implementationLot instanceof ProjectLot && Schema::hasTable('lot')) {
+                $lotNumber = $lifecycle->normalizeLotNumber((string) $implementationLot->lot_no);
+                $matches = $details->lots($context['project'])->get()->filter(
+                    fn (object $lot): bool => $lotNumber !== '' && $lifecycle->normalizeLotNumber((string) $lot->lot_name) === $lotNumber
+                );
+                $implementationLot = $matches->count() === 1 ? $matches->first() : null;
+            }
+            if ($implementationLot !== null && isset($implementationLot->lot_id)) {
+                $implementationAllocations = $details->lotPackageAllocations($context['project'], (int) $implementationLot->lot_id);
+            }
+        }
         $existingFactoryCostLines = $linkedForm === null || $projectItemIds->isEmpty()
             ? collect()
             : PplFactoryCostLine::query()->where('company_id', $company->company_id)
@@ -329,6 +345,7 @@ class PplFormController extends Controller
             'keyStages' => $keyStages,
             'ungroupedProjectItems' => $ungroupedProjectItems,
             'existingFactoryCostLines' => $existingFactoryCostLines,
+            'implementationAllocations' => $implementationAllocations,
         ]);
     }
 

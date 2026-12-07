@@ -45,7 +45,35 @@
             </form>
         @endif
 
-        @if ($context['lot'] instanceof \App\Models\ProjectLot && $context['bidding'] !== null)
+        @if ($implementationAllocations !== null)
+            <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="allocated-items-heading">
+                <div class="border-b border-slate-100 px-4 py-3">
+                    <h2 id="allocated-items-heading" class="text-sm font-bold text-slate-900">Project key stages and allocated items</h2>
+                    <p class="mt-1 text-xs text-slate-500">These allocations come from the implementation project. Saving factory costs here requires linked bidding items.</p>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                            <tr><th scope="col" class="px-3 py-3">Item</th><th scope="col" class="px-3 py-3">Package</th><th scope="col" class="px-3 py-3">Qty per package</th></tr>
+                        </thead>
+                        @foreach ($implementationAllocations['stages']->concat($implementationAllocations['items']->has('') ? [null] : []) as $stage)
+                            <tbody class="divide-y divide-slate-100">
+                                <tr class="bg-emerald-50"><th scope="rowgroup" colspan="3" class="px-3 py-2 font-bold text-emerald-950">{{ $stage ? 'Key stage '.($stage->keystage_num ?? $stage->keystage_id).($stage->description ? ' · '.$stage->description : '') : 'Items without a key stage' }}</th></tr>
+                                @forelse ($implementationAllocations['items']->get($stage?->keystage_id ?? '', []) as $item)
+                                    <tr>
+                                        <td class="px-3 py-3">{{ $item->item_name ?: 'Item '.$item->item_id }}</td>
+                                        <td class="px-3 py-3">{{ $item->package_num ?? '—' }}</td>
+                                        <td class="px-3 py-3 tabular-nums">{{ $item->qty ?? '—' }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="px-3 py-3 text-slate-500">No items allocated to this key stage.</td></tr>
+                                @endforelse
+                            </tbody>
+                        @endforeach
+                    </table>
+                </div>
+            </section>
+        @elseif ($context['lot'] instanceof \App\Models\ProjectLot && $context['bidding'] !== null)
             <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="allocated-items-heading">
                 <div class="border-b border-slate-100 px-4 py-3">
                     <h2 id="allocated-items-heading" class="text-sm font-bold text-slate-900">Project key stages and allocated items</h2>

@@ -11,6 +11,8 @@ use App\Models\ProjectItem;
 use App\Models\ProjectLifecycleTrack;
 use App\Models\ProjectLot;
 use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Role;
 use Tests\FinancialPlanTestCase;
@@ -229,6 +231,48 @@ it('opens direct cost entry and saves allocated project items by key stage', fun
         'ppl_form_id' => $form->getKey(),
         'match_status' => 'verified',
     ]);
+});
+
+it('shows implementation allocations from the matching lot when bidding items are empty', function () {
+    $user = $this->signInBiddingUser('finance');
+    $track = financeLifecycleTrack($user->currentCompany(), $user);
+    $track->project->forceFill(['project_information_id' => $track->project_information_id])->save();
+    $biddingLot = ProjectLot::query()->create(['project_id' => $track->project_information_id, 'lot_no' => 'Lot 11']);
+    Schema::create('keystage', function (Blueprint $table): void {
+        $table->increments('keystage_id');
+        $table->integer('lot_id');
+        $table->integer('keystage_num');
+        $table->string('description');
+    });
+    Schema::create('item', function (Blueprint $table): void {
+        $table->increments('item_id');
+        $table->string('item_name');
+    });
+    Schema::create('package_content', function (Blueprint $table): void {
+        $table->integer('package_id');
+        $table->integer('item_id');
+        $table->integer('qty');
+    });
+
+    foreach (['11' => 'Selected allocation', '12' => 'Different lot allocation'] as $number => $itemName) {
+        $lotId = DB::table('lot')->insertGetId(['project_id' => $track->project_id, 'lot_name' => $number, 'contract_no' => 'Contract '.$number]);
+        $stageId = DB::table('keystage')->insertGetId(['lot_id' => $lotId, 'keystage_num' => 2, 'description' => 'Stage for lot '.$number]);
+        $packageId = DB::table('package')->insertGetId(['keystage_id' => $stageId, 'package_num' => 1]);
+        $itemId = DB::table('item')->insertGetId(['item_name' => $itemName]);
+        DB::table('package_content')->insert(['package_id' => $packageId, 'item_id' => $itemId, 'qty' => 5]);
+    }
+
+    $this->get(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+        'bidding_lot_id' => $biddingLot->getKey(),
+    ]))->assertOk()
+        ->assertSee('Stage for lot 11')
+        ->assertSee('Selected allocation')
+        ->assertSee('Qty per package')
+        ->assertDontSee('Stage for lot 12')
+        ->assertDontSee('Different lot allocation');
 });
 
 it('rejects direct Factory Cost entry when the user lacks Finance permission or the project belongs to another company', function () {

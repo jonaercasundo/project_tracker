@@ -88,6 +88,29 @@ class ProjectDetailsService
             });
     }
 
+    /** @return array{stages: Collection, items: Collection}|null */
+    public function lotPackageAllocations(Project $project, int $lotId): ?array
+    {
+        foreach (['keystage', 'package', 'package_content', 'item'] as $table) {
+            if (! Schema::hasTable($table)) {
+                return null;
+            }
+        }
+
+        $stages = $this->keystageRecords($project)->where('k.lot_id', $lotId)->get();
+        $items = $this->packages($project)
+            ->where(fn (Builder $query) => $query
+                ->whereIn('p.keystage_id', $stages->pluck('keystage_id'))
+                ->orWhere(fn (Builder $unassigned) => $unassigned->whereNull('p.keystage_id')->where('p.lot_id', $lotId)))
+            ->join('package_content as pc', 'pc.package_id', '=', 'p.package_id')
+            ->leftJoin('item as i', 'i.item_id', '=', 'pc.item_id')
+            ->orderBy('p.package_num')->orderBy('p.package_id')->orderBy('pc.item_id')
+            ->get(['p.keystage_id', 'p.package_num', 'pc.item_id', 'i.item_name', 'pc.qty'])
+            ->groupBy('keystage_id');
+
+        return $stages->isEmpty() && $items->isEmpty() ? null : ['stages' => $stages, 'items' => $items];
+    }
+
     /** @return array<string, int> */
     public function summary(Project $project): array
     {

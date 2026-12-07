@@ -816,8 +816,8 @@ class PplFormController extends Controller
                 || (int) ($project->project_information_id ?? 0) === (int) $bidding->getKey();
             if ($sourceIds['track_id'] !== null) {
                 $track = ProjectLifecycleTrack::query()->where('company_id', $companyId)->whereKey($sourceIds['track_id'])->firstOrFail();
-                abort_unless((int) $track->project_id === (int) $project->project_id
-                    && (int) $track->project_information_id === (int) $bidding->getKey(), 404);
+                abort_unless((int) $track->project_information_id === (int) $bidding->getKey()
+                    && ($track->project_id === null || (int) $track->project_id === (int) $project->project_id), 404);
             }
             abort_unless($isRelated, 404);
         }

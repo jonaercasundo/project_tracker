@@ -125,16 +125,22 @@ it('opens direct cost entry and saves against the selected project without a PPL
     $company = $user->currentCompany();
     $track = financeLifecycleTrack($company, $user);
     $track->project->forceFill(['project_information_id' => $track->project_information_id])->save();
+    $project = $track->project;
+    $track->forceFill(['project_id' => null])->save();
     $source = [
-        'project_id' => $track->project_id,
+        'project_id' => $project->getKey(),
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
     ];
     $this->get(route('finance.ppl.factory_cost_entry', $source))
         ->assertOk()
         ->assertSee('Input Factory Cost')
-        ->assertSee($track->project->project_name)
+        ->assertSee($project->project_name)
         ->assertDontSee('Search project, lot, item, supplier, or reference');
+
+    $differentTrack = financeLifecycleTrack($company, $user);
+    $this->get(route('finance.ppl.factory_cost_entry', array_replace($source, ['track_id' => $differentTrack->getKey()])))
+        ->assertNotFound();
 
     $item = CatalogItem::query()->create([
         'code_prefix' => 'FC',
@@ -160,7 +166,7 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'source_allocation_key' => 'DIRECT-INV-1-PROJECT',
     ])->assertRedirect();
 
-    $form = PplForm::query()->where('company_id', $company->company_id)->where('project_code', $track->project->project_code)->firstOrFail();
+    $form = PplForm::query()->where('company_id', $company->company_id)->where('project_code', $project->project_code)->firstOrFail();
     $this->assertDatabaseHas('ppl_factory_cost_lines', [
         'company_id' => $company->company_id,
         'ppl_form_id' => $form->getKey(),

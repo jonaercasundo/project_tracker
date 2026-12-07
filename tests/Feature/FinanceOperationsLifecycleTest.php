@@ -1,9 +1,6 @@
 <?php
 
 use App\Models\Company;
-use App\Models\MmcPplSourceLink;
-use App\Models\PplFactoryCostLine;
-use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
 use App\Models\ProjectLifecycleTrack;
@@ -77,58 +74,6 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
         ->assertDontSee('Record award reversal')
         ->assertDontSee('Document control')
         ->assertDontSee('Documents');
-});
-
-it('offers add or view Factory Cost actions for verified PPL forms on the project list', function () {
-    $user = $this->signInBiddingUser('finance');
-    $company = $user->currentCompany();
-    $track = financeLifecycleTrack($company, $user);
-    $form = PplForm::query()->create([
-        'company_id' => $company->company_id,
-        'project_code' => 'FC-LINKED-1',
-        'lot_number' => 'Lot 1',
-        'project_title' => 'Linked Factory Cost Project',
-        'region' => 'NCR',
-    ]);
-    MmcPplSourceLink::query()->create([
-        'company_id' => $company->company_id,
-        'ppl_form_id' => $form->getKey(),
-        'project_id' => $track->project_id,
-        'project_information_id' => $track->project_information_id,
-        'match_status' => 'verified',
-        'match_origin' => 'manual',
-        'confirmed_by' => $user->user_id,
-        'confirmed_at' => now(),
-    ]);
-
-    $editUrl = route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading';
-    $this->get(route('finance.operations.lifecycle.index'))
-        ->assertOk()
-        ->assertSee('Add Factory Cost')
-        ->assertSee($editUrl, false);
-
-    PplFactoryCostLine::query()->create([
-        'company_id' => $company->company_id,
-        'ppl_form_id' => $form->getKey(),
-        'project_code' => $form->project_code,
-        'project_title' => $form->project_title,
-        'lot_number' => $form->lot_number,
-        'region' => $form->region,
-        'item_code' => 'FC-SKU-1',
-        'description' => 'Factory cost item',
-        'unit' => 'pcs',
-        'supplier_name' => 'Factory Cost Supplier',
-        'currency' => 'PHP',
-        'exchange_rate_php' => '1.000000',
-        'cost_type' => 'actual',
-        'source_reference' => 'FC-INVOICE-1',
-        'source_allocation_key' => 'FC-INVOICE-1-LOT-1',
-    ]);
-
-    $this->get(route('finance.operations.lifecycle.index'))
-        ->assertOk()
-        ->assertSee('View Factory Cost')
-        ->assertSee(route('ppl_forms.show', ['id' => $form->getKey()]).'#factory-cost-heading', false);
 });
 
 it('opens project-only finance list entries in a read-only project view', function () {

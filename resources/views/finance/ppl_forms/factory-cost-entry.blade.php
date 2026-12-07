@@ -7,6 +7,10 @@
             <p class="mt-1 text-xs text-slate-500">{{ $context['project']?->project_code ?? $context['bidding']?->project_code ?? 'Project code unavailable' }} · {{ $context['lot_label'] ?? 'Select a lot below' }} · {{ $context['lot']?->region ?? $context['bidding']?->region ?? 'Region not recorded' }}</p>
         </header>
 
+        @if (session('success'))
+            <p role="status" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ session('success') }}</p>
+        @endif
+
         @if ($errors->any())
             <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
                 <p class="font-semibold">Please correct the Factory Cost entry.</p>
@@ -46,21 +50,17 @@
 
             <section class="space-y-3 border-t border-slate-100 pt-4">
                 <h2 class="text-sm font-bold text-slate-900">Inventory item</h2>
-                <div class="flex gap-2">
-                    <input type="search" data-inventory-search placeholder="Search SKU or item name" class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    <button type="button" data-inventory-search-button class="rounded-lg bg-slate-800 px-3 py-2 text-sm font-semibold text-white">Search Inventory</button>
-                </div>
                 <select name="catalog_item_id" required data-inventory-results class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    <option value="">{{ $allocatedItems->isEmpty() ? 'No project allocated items loaded; search Inventory above' : 'Select a project allocated item' }}</option>
-                    @foreach ($allocatedItems as $item)
+                    <option value="">{{ $inventoryItems->isEmpty() ? 'No eligible Inventory items found for this project' : 'Select an Inventory item' }}</option>
+                    @foreach ($inventoryItems as $item)
                         <option value="{{ $item->getKey() }}" data-description="{{ $item->description ?: $item->item_name }}" data-unit="{{ $item->unit }}" data-sku="{{ $item->item_id }}">{{ $item->item_id }} · {{ $item->item_name }}</option>
                     @endforeach
                 </select>
                 <p data-item-preview class="text-xs text-slate-600">
-                    @if ($allocatedItems->isNotEmpty())
-                        {{ $allocatedItems->count() }} project allocated Inventory item(s) loaded. Search above to find other eligible items.
+                    @if ($inventoryItems->isNotEmpty())
+                        {{ $inventoryItems->count() }} eligible Inventory item(s) loaded for this project. Project allocated items are listed first.
                     @else
-                        No project allocated Inventory items were found. Search above for an eligible shared item.
+                        No active Inventory items are allocated to this project or available in the shared catalog.
                     @endif
                 </p>
             </section>
@@ -82,39 +82,14 @@
     </div>
 
     <script>
-        const costEntryForm = document.querySelector('[data-factory-cost-entry]');
-        if (costEntryForm) {
-            const search = costEntryForm.querySelector('[data-inventory-search]');
-            const searchButton = costEntryForm.querySelector('[data-inventory-search-button]');
-            const results = costEntryForm.querySelector('[data-inventory-results]');
-            const preview = costEntryForm.querySelector('[data-item-preview]');
-            const inventoryUrl = @js(route('finance.ppl.factory_cost_entry.inventory', $sourceIds));
-            searchButton.addEventListener('click', async () => {
-                results.innerHTML = '<option value="">Searching…</option>';
-                try {
-                    const response = await fetch(`${inventoryUrl}&q=${encodeURIComponent(search.value)}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-                    if (!response.ok) throw new Error('Inventory search failed. Enter at least two characters.');
-                    const items = await response.json();
-                    results.innerHTML = '<option value="">Select an Inventory item</option>';
-                    items.forEach((item) => {
-                        const option = document.createElement('option');
-                        option.value = item.id;
-                        option.textContent = `${item.sku} · ${item.name}`;
-                        option.dataset.description = item.description;
-                        option.dataset.unit = item.unit || '';
-                        option.dataset.sku = item.sku;
-                        results.append(option);
-                    });
-                    if (items.length === 0) results.innerHTML = '<option value="">No matching Inventory items</option>';
-                } catch (error) {
-                    results.innerHTML = '<option value="">Search failed</option>';
-                    preview.textContent = error.message;
-                }
-            });
-            results.addEventListener('change', () => {
-                const item = results.selectedOptions[0];
-                preview.textContent = item.value ? `${item.dataset.sku} · ${item.dataset.description} · ${item.dataset.unit}` : 'Item code, description, and unit will be copied from the selected Inventory record.';
-            });
-        }
+        const inventorySelect = document.querySelector('[data-inventory-results]');
+        const itemPreview = document.querySelector('[data-item-preview]');
+        inventorySelect?.addEventListener('change', () => {
+            const item = inventorySelect.selectedOptions[0];
+            if (item?.value) {
+                itemPreview.textContent = `${item.dataset.sku} · ${item.dataset.description} · ${item.dataset.unit || ''}`;
+            }
+        });
     </script>
+
 </x-finance_app-layout>

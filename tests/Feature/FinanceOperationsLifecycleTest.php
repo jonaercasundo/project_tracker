@@ -117,7 +117,7 @@ it('shows an icon-only Factory Cost input button that opens the selected PPL cos
         'project_id' => $track->project_id,
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
-    ]))->assertRedirect(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading');
+    ]))->assertOk()->assertSee('Input Factory Cost');
 });
 
 it('opens direct cost entry and saves against the selected project without a PPL search', function () {
@@ -142,21 +142,38 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'active' => true,
     ]);
     $item->forceFill(['project_id' => $track->project_information_id])->save();
+    $differentTrack = financeLifecycleTrack($company, $user);
+    $sharedItem = CatalogItem::query()->create([
+        'code_prefix' => 'FC',
+        'item_name' => 'Shared inventory item',
+        'description' => 'Available to MMC projects',
+        'unit' => 'box',
+        'price' => '10.00',
+        'supplier_price' => '9.00',
+        'active' => true,
+    ]);
+    $otherProjectItem = CatalogItem::query()->create([
+        'code_prefix' => 'FC',
+        'item_name' => 'Other project inventory item',
+        'description' => 'Not allocated to this project',
+        'unit' => 'set',
+        'price' => '20.00',
+        'supplier_price' => '19.00',
+        'active' => true,
+    ]);
+    $otherProjectItem->forceFill(['project_id' => $differentTrack->project_information_id])->save();
 
     $this->get(route('finance.ppl.factory_cost_entry', $source))
         ->assertOk()
         ->assertSee('Input Factory Cost')
         ->assertSee($project->project_name)
         ->assertSee($item->item_id.' · '.$item->item_name)
+        ->assertSee($sharedItem->item_id.' · '.$sharedItem->item_name)
+        ->assertDontSee($otherProjectItem->item_name)
         ->assertDontSee('Search project, lot, item, supplier, or reference');
 
-    $differentTrack = financeLifecycleTrack($company, $user);
     $this->get(route('finance.ppl.factory_cost_entry', array_replace($source, ['track_id' => $differentTrack->getKey()])))
         ->assertNotFound();
-
-    $this->get(route('finance.ppl.factory_cost_entry.inventory', $source + ['q' => 'Direct']))
-        ->assertOk()
-        ->assertJsonFragment(['sku' => $item->item_id, 'description' => 'Direct entry description', 'unit' => 'pcs']);
 
     $this->post(route('finance.ppl.factory_cost_entry.store'), $source + [
         'catalog_item_id' => $item->getKey(),
@@ -167,7 +184,7 @@ it('opens direct cost entry and saves against the selected project without a PPL
         'cost_type' => 'actual',
         'source_reference' => 'DIRECT-INV-1',
         'source_allocation_key' => 'DIRECT-INV-1-PROJECT',
-    ])->assertRedirect();
+    ])->assertRedirect(route('finance.ppl.factory_cost_entry', $source));
 
     $form = PplForm::query()->where('company_id', $company->company_id)->where('project_code', $project->project_code)->firstOrFail();
     $this->assertDatabaseHas('ppl_factory_cost_lines', [

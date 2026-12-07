@@ -291,7 +291,7 @@ class PplFormController extends Controller
         ]);
     }
 
-    public function factoryCostEntry(Request $request, DashboardService $dashboards): View|RedirectResponse
+    public function factoryCostEntry(Request $request, DashboardService $dashboards): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $dashboards->currentCompany($request->user(), $request->session());
@@ -299,43 +299,21 @@ class PplFormController extends Controller
         $sourceIds = $this->validatedFactoryCostSourceIds($request);
         $context = $this->factoryCostEntryContext($sourceIds, $company);
         $sourceIds = $context['source_ids'];
-        $linkedForm = $this->verifiedFactoryCostPplForm($sourceIds, (int) $company->company_id);
-
-        if ($linkedForm !== null) {
-            return redirect()->to(route('ppl_forms.edit', ['id' => $linkedForm->getKey()]).'#factory-cost-heading');
+        $catalogProjectId = $context['bidding']?->getKey() ?? $context['project']?->project_information_id;
+        $inventoryQuery = CatalogItem::query()->where('active', true);
+        if ($catalogProjectId === null) {
+            $inventoryQuery->whereNull('project_id');
+        } else {
+            $inventoryQuery->where(fn ($items) => $items->whereNull('project_id')->orWhere('project_id', $catalogProjectId));
+            $inventoryQuery->orderByRaw('CASE WHEN project_id = ? THEN 0 ELSE 1 END', [$catalogProjectId]);
         }
+        $inventoryItems = $inventoryQuery->orderBy('item_name')->get(['id', 'item_id', 'item_name', 'description', 'unit']);
 
         return view('finance.ppl_forms.factory-cost-entry', [
             'context' => $context,
             'sourceIds' => $sourceIds,
-            'allocatedItems' => $context['bidding'] === null
-                ? collect()
-                : CatalogItem::query()->where('active', true)
-                    ->where('project_id', $context['bidding']->getKey())
-                    ->orderBy('item_name')->limit(100)
-                    ->get(['id', 'item_id', 'item_name', 'description', 'unit']),
+            'inventoryItems' => $inventoryItems,
         ]);
-    }
-
-    public function factoryCostEntryInventoryItems(Request $request, DashboardService $dashboards): JsonResponse
-    {
-        $company = $dashboards->currentCompany($request->user(), $request->session());
-        abort_unless($company?->code === 'MMC', 403);
-        $sourceIds = $this->validatedFactoryCostSourceIds($request);
-        $context = $this->factoryCostEntryContext($sourceIds, $company);
-        $sourceIds = $context['source_ids'];
-        $search = trim((string) $request->query('q', ''));
-        abort_if(mb_strlen($search) < 2, 422, 'Enter at least two characters to search inventory.');
-
-        $items = CatalogItem::query()->where('active', true)
-            ->where(fn ($query) => $query->whereNull('project_id')->orWhere('project_id', $context['bidding']?->getKey() ?? 0))
-            ->where(fn ($query) => $query->where('item_id', 'like', '%'.$search.'%')->orWhere('item_name', 'like', '%'.$search.'%'))
-            ->orderBy('item_name')->limit(25)->get(['id', 'item_id', 'item_name', 'description', 'unit']);
-
-        return response()->json($items->map(fn (CatalogItem $item): array => [
-            'id' => $item->getKey(), 'sku' => $item->item_id, 'name' => $item->item_name,
-            'description' => $item->description ?: $item->item_name, 'unit' => $item->unit,
-        ]));
     }
 
     public function storeFactoryCostEntry(
@@ -406,7 +384,7 @@ class PplFormController extends Controller
             return $form;
         }, 3);
 
-        return redirect()->to(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading')->with('success', 'Factory cost line saved.');
+        return redirect()->route('finance.ppl.factory_cost_entry', $sourceIds)->with('success', 'Factory cost line saved.');
     }
 
     public function legacyLotSourceMapping(ProjectInformation $bidding, Project $project, LegacyLot $lot, Request $request, DashboardService $dashboards): JsonResponse

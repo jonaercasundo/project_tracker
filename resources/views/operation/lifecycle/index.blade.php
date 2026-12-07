@@ -57,10 +57,13 @@
                                 $stageIndex = array_search($display['effective_stage'], $stages, true);
                                 $stagePercent = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
                                 $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
-                                $factoryCostForm = ($record['factory_cost_forms'] ?? collect())->first();
-                                $factoryCostUrl = $factoryCostForm
-                                    ? route('ppl_forms.edit', ['id' => $factoryCostForm->getKey()]).'#factory-cost-heading'
-                                    : route('ppl_forms.index', ['search' => $project?->project_code ?? $bidding?->project_code ?? $title]);
+                                $factoryCostUrl = route('finance.ppl.factory_cost_entry', array_filter([
+                                    'project_id' => $project?->project_id,
+                                    'project_information_id' => $bidding?->getKey(),
+                                    'bidding_lot_id' => $track?->bidding_lot_id,
+                                    'legacy_lot_id' => $track?->legacy_lot_id,
+                                    'track_id' => $track?->getKey(),
+                                ], fn ($value): bool => $value !== null));
                             @endphp
                             <tr class="align-top hover:bg-slate-50/70">
                                 <td class="max-w-[280px] px-4 py-4">

@@ -6,6 +6,7 @@ use App\Http\Requests\ImportPplFormRequest;
 use App\Http\Requests\StorePplFactoryCostLineRequest;
 use App\Http\Requests\StorePplFormRequest;
 use App\Http\Requests\UpdatePplFormRequest;
+use App\Models\Company;
 use App\Models\Lot as LegacyLot;
 use App\Models\MmcPplSourceLink;
 use App\Models\New\Item as CatalogItem;
@@ -14,6 +15,7 @@ use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectFinancialPlan;
 use App\Models\ProjectInformation;
+use App\Models\ProjectLifecycleTrack;
 use App\Models\ProjectLot;
 use App\Services\AdminAuditLogger;
 use App\Services\DashboardService;
@@ -287,6 +289,118 @@ class PplFormController extends Controller
             'region' => $lot->region,
             'bid_opening' => $bidding->date_of_bid_opening,
         ]);
+    }
+
+    public function factoryCostEntry(Request $request, DashboardService $dashboards): View|RedirectResponse
+    {
+        Gate::authorize('viewAny', ProjectInformation::class);
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $sourceIds = $this->validatedFactoryCostSourceIds($request);
+        $context = $this->factoryCostEntryContext($sourceIds, $company);
+        $sourceIds = $context['source_ids'];
+        $linkedForm = $this->verifiedFactoryCostPplForm($sourceIds, (int) $company->company_id);
+
+        if ($linkedForm !== null) {
+            return redirect()->to(route('ppl_forms.edit', ['id' => $linkedForm->getKey()]).'#factory-cost-heading');
+        }
+
+        return view('finance.ppl_forms.factory-cost-entry', [
+            'context' => $context,
+            'sourceIds' => $sourceIds,
+        ]);
+    }
+
+    public function factoryCostEntryInventoryItems(Request $request, DashboardService $dashboards): JsonResponse
+    {
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $sourceIds = $this->validatedFactoryCostSourceIds($request);
+        $context = $this->factoryCostEntryContext($sourceIds, $company);
+        $sourceIds = $context['source_ids'];
+        $search = trim((string) $request->query('q', ''));
+        abort_if(mb_strlen($search) < 2, 422, 'Enter at least two characters to search inventory.');
+
+        $items = CatalogItem::query()->where('active', true)
+            ->where(fn ($query) => $query->whereNull('project_id')->orWhere('project_id', $context['bidding']?->getKey() ?? 0))
+            ->where(fn ($query) => $query->where('item_id', 'like', '%'.$search.'%')->orWhere('item_name', 'like', '%'.$search.'%'))
+            ->orderBy('item_name')->limit(25)->get(['id', 'item_id', 'item_name', 'description', 'unit']);
+
+        return response()->json($items->map(fn (CatalogItem $item): array => [
+            'id' => $item->getKey(), 'sku' => $item->item_id, 'name' => $item->item_name,
+            'description' => $item->description ?: $item->item_name, 'unit' => $item->unit,
+        ]));
+    }
+
+    public function storeFactoryCostEntry(
+        Request $request,
+        DashboardService $dashboards,
+        MmcPplSourceLinkService $sourceLinks,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        Gate::authorize('viewAny', ProjectInformation::class);
+        $company = $dashboards->currentCompany($request->user(), $request->session());
+        abort_unless($company?->code === 'MMC', 403);
+        $sourceIds = $this->validatedFactoryCostSourceIds($request);
+        $sourceIds = $this->factoryCostEntryContext($sourceIds, $company, true)['source_ids'];
+        $validated = $request->validate([
+            'catalog_item_id' => ['required', 'integer', 'exists:items,id'],
+            'supplier_name' => ['required', 'string', 'max:255'],
+            'quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999999.999'],
+            'unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'exchange_rate_php' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:999999999.999999'],
+            'cost_type' => ['required', Rule::in(['quote', 'actual'])],
+            'source_reference' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:255'],
+            'source_allocation_key' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:160'],
+        ]);
+        if (($validated['currency'] ?? null) === 'PHP') {
+            $validated['exchange_rate_php'] = '1';
+        }
+
+        $form = DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit): PplForm {
+            $context = $this->factoryCostEntryContext($sourceIds, $company, true);
+            $linkSourceIds = array_intersect_key($sourceIds, array_flip(['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id']));
+            $form = $this->verifiedFactoryCostPplForm($linkSourceIds, (int) $company->company_id);
+            if ($form === null) {
+                $projectCode = $context['project']?->project_code ?: $context['bidding']?->project_code ?: 'PROJECT-'.($context['project']?->project_id ?? $context['bidding']?->getKey());
+                $lotNumber = $context['lot_label'] ?: 'Project level';
+                $candidates = PplForm::query()->where('company_id', $company->company_id)
+                    ->where('project_code', $projectCode)->where('lot_number', $lotNumber)->limit(2)->get();
+                if ($candidates->count() > 1) {
+                    throw ValidationException::withMessages(['source' => 'More than one PPL Form matches this project and lot. Ask Finance to review the PPL source link.']);
+                }
+                $candidate = $candidates->first();
+                if ($candidate !== null && MmcPplSourceLink::query()->where('ppl_form_id', $candidate->getKey())->exists()) {
+                    throw ValidationException::withMessages(['source' => 'The matching PPL Form already has a source link. Review the link before assigning costs.']);
+                }
+                $form = $candidate ?? PplForm::query()->create([
+                    'company_id' => $company->company_id,
+                    'project_code' => $projectCode,
+                    'project_title' => $context['project']?->project_name ?: $context['bidding']?->project_name ?: 'Project',
+                    'project_id_no' => $context['project']?->ref_no ?: $context['bidding']?->reference_no,
+                    'lot_number' => $lotNumber,
+                    'region' => $context['lot']?->region ?: $context['bidding']?->region,
+                    'abc' => $context['project']?->ABC ?: $context['bidding']?->approved_budget_contract_abc,
+                ]);
+                $sourceLinks->recordManualPplLink($form, $linkSourceIds, $request->user(), (int) $company->company_id);
+                $contextEvent = $candidate === null ? 'ppl.factory_cost.context_created' : 'ppl.factory_cost.context_linked';
+                $contextMessage = $candidate === null
+                    ? 'PPL Factory Cost context created from the selected project.'
+                    : 'Existing PPL Form linked from the selected project for Factory Cost entry.';
+                $audit->record($request->user(), $contextEvent, 'ppl_form', $form->getKey(), $contextMessage, (int) $company->company_id, $linkSourceIds);
+            }
+
+            $item = $this->factoryCostCatalogItem($form, (int) $company->company_id, (int) $validated['catalog_item_id']);
+            $attributes = $this->factoryCostAttributes($validated, $item, (int) $company->company_id, $form);
+            $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
+            $line = $form->factoryCostLines()->create($attributes);
+            $audit->record($request->user(), 'ppl.factory_cost.created', 'ppl_factory_cost_line', $line->getKey(), 'Factory cost line recorded.', (int) $company->company_id, ['ppl_form_id' => $form->getKey(), 'cost_type' => $line->cost_type, 'source_reference' => $line->source_reference]);
+
+            return $form;
+        }, 3);
+
+        return redirect()->to(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading')->with('success', 'Factory cost line saved.');
     }
 
     public function legacyLotSourceMapping(ProjectInformation $bidding, Project $project, LegacyLot $lot, Request $request, DashboardService $dashboards): JsonResponse
@@ -652,6 +766,123 @@ class PplFormController extends Controller
             'cost_type' => $validated['cost_type'], 'source_reference' => $validated['source_reference'] ?? null,
             'source_allocation_key' => $validated['source_allocation_key'] ?? null,
         ];
+    }
+
+    /** @return array<string, int|null> */
+    private function validatedFactoryCostSourceIds(Request $request): array
+    {
+        $validated = $request->validate([
+            'project_id' => ['nullable', 'integer'],
+            'project_information_id' => ['nullable', 'integer'],
+            'bidding_lot_id' => ['nullable', 'integer'],
+            'legacy_lot_id' => ['nullable', 'integer'],
+            'track_id' => ['nullable', 'integer'],
+        ]);
+        $sourceIds = [];
+        foreach (['project_id', 'project_information_id', 'bidding_lot_id', 'legacy_lot_id', 'track_id'] as $key) {
+            $sourceIds[$key] = isset($validated[$key]) ? (int) $validated[$key] : null;
+        }
+        if ($sourceIds['project_id'] === null && $sourceIds['project_information_id'] === null) {
+            throw ValidationException::withMessages(['source' => 'Select a project from the Project & Bidding List first.']);
+        }
+
+        return $sourceIds;
+    }
+
+    /** @return array<string, mixed> */
+    private function factoryCostEntryContext(array $sourceIds, Company $company, bool $requireLot = false): array
+    {
+        $companyId = (int) $company->company_id;
+        $project = null;
+        if ($sourceIds['project_id'] !== null) {
+            $projectQuery = Project::query()->whereKey($sourceIds['project_id']);
+            if (Schema::hasColumn('projects', 'company_id')) {
+                $projectQuery->where(fn ($owners) => $owners->whereNull('company_id')->orWhere('company_id', $companyId));
+            }
+            $project = $projectQuery->firstOrFail();
+        }
+
+        $bidding = null;
+        if ($sourceIds['project_information_id'] !== null) {
+            $biddingQuery = ProjectInformation::query()->whereKey($sourceIds['project_information_id']);
+            if (Schema::hasColumn('project_information', 'company_id')) {
+                $biddingQuery->where(fn ($owners) => $owners->whereNull('company_id')->orWhere('company_id', $companyId));
+            }
+            $bidding = $biddingQuery->firstOrFail();
+        }
+
+        if ($project !== null && $bidding !== null) {
+            $isRelated = (int) ($bidding->implementationProject?->project_id ?? 0) === (int) $project->project_id
+                || (int) ($project->project_information_id ?? 0) === (int) $bidding->getKey();
+            if ($sourceIds['track_id'] !== null) {
+                $track = ProjectLifecycleTrack::query()->where('company_id', $companyId)->whereKey($sourceIds['track_id'])->firstOrFail();
+                abort_unless((int) $track->project_id === (int) $project->project_id
+                    && (int) $track->project_information_id === (int) $bidding->getKey(), 404);
+            }
+            abort_unless($isRelated, 404);
+        }
+
+        $biddingLots = $bidding?->lots()->orderBy('lot_no')->get() ?? collect();
+        $legacyLots = collect();
+        if ($biddingLots->isEmpty() && $project !== null && Schema::hasTable('lot')) {
+            $legacyLots = LegacyLot::query()->where('project_id', $project->project_id)->orderBy('lot_name')->get();
+        }
+
+        $lot = null;
+        if ($sourceIds['bidding_lot_id'] !== null) {
+            $lot = $biddingLots->firstWhere('id', $sourceIds['bidding_lot_id']);
+            abort_unless($lot !== null, 404);
+        } elseif ($sourceIds['legacy_lot_id'] !== null) {
+            $lot = $legacyLots->firstWhere('lot_id', $sourceIds['legacy_lot_id']);
+            abort_unless($lot !== null, 404);
+        } elseif ($biddingLots->count() === 1) {
+            $lot = $biddingLots->first();
+            $sourceIds['bidding_lot_id'] = (int) $lot->getKey();
+        } elseif ($legacyLots->count() === 1) {
+            $lot = $legacyLots->first();
+            $sourceIds['legacy_lot_id'] = (int) $lot->getKey();
+        }
+
+        if ($sourceIds['track_id'] !== null) {
+            $track = ProjectLifecycleTrack::query()->where('company_id', $companyId)->whereKey($sourceIds['track_id'])->firstOrFail();
+            if ($track->bidding_lot_id !== null) {
+                abort_unless((int) $sourceIds['bidding_lot_id'] === (int) $track->bidding_lot_id, 404);
+            }
+            if ($track->legacy_lot_id !== null) {
+                abort_unless((int) $sourceIds['legacy_lot_id'] === (int) $track->legacy_lot_id, 404);
+            }
+        }
+
+        if ($requireLot && $lot === null && ($biddingLots->isNotEmpty() || $legacyLots->isNotEmpty())) {
+            throw ValidationException::withMessages(['lot' => 'Select the project lot for this factory cost.']);
+        }
+
+        $sourceIds['bidding_lot_id'] = $sourceIds['bidding_lot_id'] ?: null;
+        $sourceIds['legacy_lot_id'] = $sourceIds['legacy_lot_id'] ?: null;
+
+        return [
+            'project' => $project,
+            'bidding' => $bidding,
+            'lot' => $lot,
+            'lot_label' => $lot?->lot_no ?? $lot?->lot_name,
+            'bidding_lots' => $biddingLots,
+            'legacy_lots' => $legacyLots,
+            'source_ids' => $sourceIds,
+        ];
+    }
+
+    private function verifiedFactoryCostPplForm(array $sourceIds, int $companyId): ?PplForm
+    {
+        $query = MmcPplSourceLink::query()
+            ->where('company_id', $companyId)
+            ->where('match_status', 'verified')
+            ->where('project_id', $sourceIds['project_id'])
+            ->where('project_information_id', $sourceIds['project_information_id'])
+            ->where('bidding_lot_id', $sourceIds['bidding_lot_id'])
+            ->where('legacy_lot_id', $sourceIds['legacy_lot_id'])
+            ->with(['pplForm' => fn ($forms) => $forms->where('company_id', $companyId)]);
+
+        return $query->get()->pluck('pplForm')->filter()->first();
     }
 
     private function factoryCostCatalogItem(PplForm $form, int $companyId, int $itemId): CatalogItem

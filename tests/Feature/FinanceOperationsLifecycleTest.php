@@ -2,6 +2,7 @@
 
 use App\Models\Company;
 use App\Models\MmcPplSourceLink;
+use App\Models\New\Item as CatalogItem;
 use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
@@ -78,10 +79,11 @@ it('shows the existing lifecycle dashboard in the MMC Finance sidebar as a read-
         ->assertDontSee('Documents');
 });
 
-it('shows an icon-only Factory Cost input button for a verified linked PPL form', function () {
+it('shows an icon-only Factory Cost input button that opens the selected PPL cost section', function () {
     $user = $this->signInBiddingUser('finance');
     $company = $user->currentCompany();
     $track = financeLifecycleTrack($company, $user);
+    $track->project->forceFill(['project_information_id' => $track->project_information_id])->save();
     $form = PplForm::query()->create([
         'company_id' => $company->company_id,
         'project_code' => 'FC-LINKED-1',
@@ -104,8 +106,94 @@ it('shows an icon-only Factory Cost input button for a verified linked PPL form'
         ->assertOk()
         ->assertSee('aria-label="Input Factory Cost"', false)
         ->assertSee('title="Input Factory Cost"', false)
-        ->assertSee(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading', false)
+        ->assertSee(str_replace('&', '&amp;', route('finance.ppl.factory_cost_entry', [
+            'project_id' => $track->project_id,
+            'project_information_id' => $track->project_information_id,
+            'track_id' => $track->getKey(),
+        ])), false)
         ->assertDontSee('>Input Factory Cost<', false);
+
+    $this->get(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+    ]))->assertRedirect(route('ppl_forms.edit', ['id' => $form->getKey()]).'#factory-cost-heading');
+});
+
+it('opens direct cost entry and saves against the selected project without a PPL search', function () {
+    $user = $this->signInBiddingUser('finance');
+    $company = $user->currentCompany();
+    $track = financeLifecycleTrack($company, $user);
+    $track->project->forceFill(['project_information_id' => $track->project_information_id])->save();
+    $source = [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+    ];
+    $this->get(route('finance.ppl.factory_cost_entry', $source))
+        ->assertOk()
+        ->assertSee('Input Factory Cost')
+        ->assertSee($track->project->project_name)
+        ->assertDontSee('Search project, lot, item, supplier, or reference');
+
+    $item = CatalogItem::query()->create([
+        'code_prefix' => 'FC',
+        'item_name' => 'Direct entry test item',
+        'description' => 'Direct entry description',
+        'unit' => 'pcs',
+        'price' => '999.00',
+        'supplier_price' => '888.00',
+        'active' => true,
+    ]);
+    $this->get(route('finance.ppl.factory_cost_entry.inventory', $source + ['q' => 'Direct']))
+        ->assertOk()
+        ->assertJsonFragment(['sku' => $item->item_id, 'description' => 'Direct entry description', 'unit' => 'pcs']);
+
+    $this->post(route('finance.ppl.factory_cost_entry.store'), $source + [
+        'catalog_item_id' => $item->getKey(),
+        'supplier_name' => 'Direct Entry Supplier',
+        'quantity' => '5.000',
+        'unit_cost' => '2.0000',
+        'currency' => 'PHP',
+        'cost_type' => 'actual',
+        'source_reference' => 'DIRECT-INV-1',
+        'source_allocation_key' => 'DIRECT-INV-1-PROJECT',
+    ])->assertRedirect();
+
+    $form = PplForm::query()->where('company_id', $company->company_id)->where('project_code', $track->project->project_code)->firstOrFail();
+    $this->assertDatabaseHas('ppl_factory_cost_lines', [
+        'company_id' => $company->company_id,
+        'ppl_form_id' => $form->getKey(),
+        'item_code' => $item->item_id,
+        'source_reference' => 'DIRECT-INV-1',
+    ]);
+    $this->assertDatabaseHas('mmc_ppl_source_links', [
+        'company_id' => $company->company_id,
+        'ppl_form_id' => $form->getKey(),
+        'match_status' => 'verified',
+    ]);
+});
+
+it('rejects direct Factory Cost entry when the user lacks Finance permission or the project belongs to another company', function () {
+    $user = $this->signInBiddingUser('user');
+    $company = $user->currentCompany();
+    $track = financeLifecycleTrack($company, $user);
+    $source = [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+    ];
+
+    $this->get(route('finance.ppl.factory_cost_entry', $source))->assertForbidden();
+
+    $finance = $this->signInBiddingUser('finance');
+    $otherCompany = Company::query()->create(['code' => 'FC-OTHER', 'name' => 'Factory Cost Other', 'is_active' => true]);
+    $otherTrack = financeLifecycleTrack($otherCompany, $finance);
+    $this->get(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $otherTrack->project_id,
+        'project_information_id' => $otherTrack->project_information_id,
+        'track_id' => $otherTrack->getKey(),
+    ]))->assertNotFound();
 });
 
 it('opens project-only finance list entries in a read-only project view', function () {

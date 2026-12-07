@@ -627,6 +627,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             ->name('finance.dashboard');
         Route::middleware('company.context:MMC')->prefix('/finance/ppl-management')->name('finance.ppl.')->group(function (): void {
             Route::get('/', [ProjectFinancialPlanController::class, 'dashboard'])->name('dashboard');
+            Route::get('/factory-cost-entry', [PplFormController::class, 'factoryCostEntry'])->name('factory_cost_entry');
+            Route::get('/factory-cost-entry/inventory-items', [PplFormController::class, 'factoryCostEntryInventoryItems'])->name('factory_cost_entry.inventory');
+            Route::post('/factory-cost-entry', [PplFormController::class, 'storeFactoryCostEntry'])->name('factory_cost_entry.store');
             Route::get('/sources', [MmcPplManagementController::class, 'sources'])->name('sources.index');
             Route::post('/sources/{pplForm}/confirm', [MmcPplManagementController::class, 'confirm'])->whereNumber('pplForm')->name('sources.confirm');
             Route::get('/analytics', [MmcPplManagementController::class, 'analytics'])->name('analytics');

@@ -2,10 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\PplFactoryCostLine;
+use App\Models\PplForm;
 use App\Models\ProjectInformation;
 use App\Services\DashboardService;
-use App\Services\PplFactoryCostService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -13,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class PplFactoryCostController extends Controller
 {
-    public function index(Request $request, DashboardService $dashboards, PplFactoryCostService $factoryCosts): View
+    public function index(Request $request, DashboardService $dashboards): View
     {
         Gate::authorize('viewAny', ProjectInformation::class);
         $company = $dashboards->currentCompany($request->user(), $request->session());
@@ -21,39 +20,28 @@ class PplFactoryCostController extends Controller
 
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
-            'cost_type' => ['nullable', Rule::in(['quote', 'actual'])],
             'per_page' => ['nullable', Rule::in(['10', '25', '50'])],
         ]);
         $companyId = (int) $company->company_id;
-        $lines = PplFactoryCostLine::query()
+        $forms = PplForm::query()
             ->where('company_id', $companyId)
-            ->whereHas('pplForm', fn ($forms) => $forms->where('company_id', $companyId))
-            ->with('pplForm:id,project_code,project_title,lot_number,region')
-            ->when(isset($filters['cost_type']), fn ($query) => $query->where('cost_type', $filters['cost_type']))
-            ->when(isset($filters['search']) && trim($filters['search']) !== '', function ($query) use ($filters, $companyId): void {
+            ->withCount(['factoryCostLines as factory_cost_lines_count' => fn ($lines) => $lines->where('company_id', $companyId)])
+            ->when(isset($filters['search']) && trim($filters['search']) !== '', function ($query) use ($filters): void {
                 $search = trim($filters['search']);
-                $query->where(function ($matches) use ($search, $companyId): void {
-                    $matches->where('item_code', 'like', '%'.$search.'%')
-                        ->orWhere('description', 'like', '%'.$search.'%')
-                        ->orWhere('supplier_name', 'like', '%'.$search.'%')
-                        ->orWhere('source_reference', 'like', '%'.$search.'%')
-                        ->orWhereHas('pplForm', fn ($forms) => $forms
-                            ->where('company_id', $companyId)
-                            ->where(function ($projectMatches) use ($search): void {
-                                $projectMatches->where('project_code', 'like', '%'.$search.'%')
-                                    ->orWhere('project_title', 'like', '%'.$search.'%')
-                                    ->orWhere('lot_number', 'like', '%'.$search.'%');
-                            }));
+                $query->where(function ($matches) use ($search): void {
+                    $matches->where('project_code', 'like', '%'.$search.'%')
+                        ->orWhere('project_title', 'like', '%'.$search.'%')
+                        ->orWhere('lot_number', 'like', '%'.$search.'%')
+                        ->orWhere('region', 'like', '%'.$search.'%');
                 });
-            });
-
-        $totals = $factoryCosts->totals((clone $lines)->reorder()->lazyById(500));
+            })
+            ->orderBy('project_title')
+            ->orderBy('lot_number');
         $perPage = (int) ($filters['per_page'] ?? 25);
-        $factoryCostLines = $lines->latest('id')->paginate($perPage)->withQueryString();
+        $projectLots = $forms->paginate($perPage)->withQueryString();
 
         return view('finance.ppl_management.factory_costs', [
-            'factoryCostLines' => $factoryCostLines,
-            'totals' => $totals,
+            'projectLots' => $projectLots,
             'filters' => $filters,
         ]);
     }

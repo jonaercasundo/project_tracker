@@ -43,7 +43,7 @@
             <div class="overflow-x-auto">
                 <table class="min-w-[900px] w-full text-left text-xs">
                     <thead class="bg-slate-50 text-[10px] uppercase tracking-wide text-slate-500">
-                        <tr><th class="px-4 py-3">Project / Lot</th><th class="px-4 py-3">Agency</th><th class="px-4 py-3">Effective lifecycle stage</th><th class="px-4 py-3">Project List / Bidding status</th><th class="px-4 py-3">Values</th><th class="px-4 py-3">Open</th></tr>
+                        <tr><th class="px-4 py-3">Project / Lot</th><th class="px-4 py-3">Agency</th><th class="px-4 py-3">Effective lifecycle stage</th><th class="px-4 py-3">Project List / Bidding status</th><th class="px-4 py-3">Values</th>@if ($readOnly)<th class="px-4 py-3">Factory Cost</th>@endif<th class="px-4 py-3">Open</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse ($records as $record)
@@ -54,6 +54,7 @@
                                 $title = $project?->project_name ?? $bidding?->project_name ?? 'Existing record';
                                 $lotName = $record['lot_label'];
                                 $display = $record['display'];
+                                $factoryCostForms = $record['factory_cost_forms'] ?? collect();
                                 $stageIndex = array_search($display['effective_stage'], $stages, true);
                                 $stagePercent = count($stages) > 1 ? round(($stageIndex / (count($stages) - 1)) * 100) : 0;
                                 $contractAmount = $project?->contract_amount ?? $bidding?->contract_amount;
@@ -77,10 +78,26 @@
                                     @if ($display['discrepancy'])<span class="mt-2 block rounded-md bg-amber-100 px-2 py-1 font-semibold text-amber-950">Status discrepancy</span>@endif
                                 </td>
                                 <td class="px-4 py-4 text-right tabular-nums text-slate-700">{{ $contractAmount ? 'PHP '.number_format((float) $contractAmount, 2) : '-' }}</td>
+                                @if ($readOnly)
+                                    <td class="min-w-44 px-4 py-4">
+                                        @if ($factoryCostForms->isNotEmpty())
+                                            <div class="flex flex-col items-start gap-2">
+                                                @foreach ($factoryCostForms as $factoryCostForm)
+                                                    <a href="{{ route($factoryCostForm->factory_cost_lines_count > 0 ? 'ppl_forms.show' : 'ppl_forms.edit', ['id' => $factoryCostForm->getKey()]) }}#factory-cost-heading" class="inline-flex rounded-lg {{ $factoryCostForm->factory_cost_lines_count > 0 ? 'border border-slate-300 text-slate-700 hover:bg-slate-50' : 'bg-emerald-700 text-white hover:bg-emerald-800' }} px-3 py-2 text-[11px] font-semibold">
+                                                        {{ $factoryCostForm->factory_cost_lines_count > 0 ? 'View Factory Cost' : 'Add Factory Cost' }}{{ $factoryCostForm->lot_number ? ' · '.$factoryCostForm->lot_number : '' }}
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @else
+                                            <p class="mb-2 text-[10px] text-slate-500">No verified PPL form linked.</p>
+                                            <a href="{{ route('ppl_forms.index') }}" class="inline-flex rounded-lg border border-slate-300 px-3 py-2 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Open PPL Forms</a>
+                                        @endif
+                                    </td>
+                                @endif
                                 <td class="px-4 py-4"><a href="{{ $record['detail_url'] }}" class="font-semibold text-blue-700 hover:underline">{{ $readOnly ? 'View' : ($track ? 'Details' : 'View') }}</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>
+                            <tr><td colspan="{{ $readOnly ? 7 : 6 }}" class="px-6 py-10 text-center"><p class="font-semibold text-slate-800">No Project List or Bidding records match this search.</p><p class="mt-1 text-xs text-slate-500">Try another project name, project number, or lot number.</p></td></tr>
                         @endforelse
                     </tbody>
                 </table>

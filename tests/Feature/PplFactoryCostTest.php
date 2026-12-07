@@ -68,37 +68,6 @@ it('renders Factory Cost on the actual PPL create, edit, and view screens', func
     $this->get(route('ppl_forms.show', $fixture['form']))->assertOk()->assertSee('Factory Cost')->assertSee('Not recorded');
 });
 
-it('lists company projects and lots with add or view Factory Cost actions', function () {
-    $user = $this->signInBiddingUser('finance', 'MMC');
-    $fixture = makePplFactoryCostFixture($user);
-    $this->post(route('ppl_forms.factory_cost.lines.store', $fixture['form']), factoryCostLinePayload($fixture['item']))->assertRedirect();
-
-    $emptyForm = PplForm::query()->create([
-        'company_id' => $user->currentCompany()->company_id, 'project_code' => 'FC-EMPTY', 'lot_number' => 'Lot 2',
-        'project_title' => 'Project without factory costs', 'region' => 'Visayas', 'abc' => '100.00',
-    ]);
-
-    $otherCompany = Company::query()->create(['name' => 'Factory Cost other tenant', 'code' => 'FC-OTHER', 'is_active' => true]);
-    $otherForm = PplForm::query()->create([
-        'company_id' => $otherCompany->company_id, 'project_code' => 'FC-PRIVATE', 'lot_number' => 'Lot 9',
-        'project_title' => 'Private factory cost project', 'abc' => '100.00',
-    ]);
-    PplFactoryCostLine::query()->create([
-        'company_id' => $otherCompany->company_id, 'ppl_form_id' => $otherForm->getKey(),
-        'item_code' => 'PRIVATE-SKU', 'description' => 'Private item', 'unit' => 'pcs',
-        'supplier_name' => 'Private Supplier', 'currency' => 'PHP', 'exchange_rate_php' => '1.000000',
-        'cost_type' => 'actual', 'source_reference' => 'PRIVATE-INVOICE', 'source_allocation_key' => 'PRIVATE-ALLOC',
-    ]);
-
-    $this->get(route('finance.ppl.factory_costs.index'))
-        ->assertOk()->assertSee('Factory Costs')->assertSee('Projects &amp; Lots', false)
-        ->assertSee('Factory Cost test project')->assertSee('FC-EMPTY')->assertSee('Lot 2')
-        ->assertSee('Add Factory Cost')->assertSee('View Factory Cost')
-        ->assertSee(route('ppl_forms.edit', ['id' => $emptyForm->getKey()]).'#factory-cost-heading', false)
-        ->assertSee(route('ppl_forms.show', ['id' => $fixture['form']->getKey()]).'#factory-cost-heading', false)
-        ->assertDontSee('PRIVATE-INVOICE')->assertDontSee('FC-PRIVATE')->assertDontSee('Private factory cost project');
-});
-
 it('keeps quote and invoice totals separate and supports repeat purchases at different costs', function () {
     $user = $this->signInBiddingUser('finance', 'MMC');
     $fixture = makePplFactoryCostFixture($user);
@@ -155,7 +124,6 @@ it('enforces finance authorization and company isolation for factory cost lines'
     $user = $this->signInBiddingUser('user', 'MMC');
     $fixture = makePplFactoryCostFixture($user);
     $this->post(route('ppl_forms.factory_cost.lines.store', $fixture['form']), factoryCostLinePayload($fixture['item']))->assertForbidden();
-    $this->get(route('finance.ppl.factory_costs.index'))->assertForbidden();
     $this->assertDatabaseCount('ppl_factory_cost_lines', 0);
 
     $otherCompany = Company::query()->create(['name' => 'Other MMC tenant', 'code' => 'MMC-OTHER', 'is_active' => true]);

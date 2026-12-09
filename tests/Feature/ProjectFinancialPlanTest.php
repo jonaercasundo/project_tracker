@@ -415,14 +415,14 @@ it('renders the spreadsheet-style cost of sales form with the existing required 
         ->assertSee('required', false);
 });
 
-it('keeps saved financial inputs editable in the cost of sales table while revising a draft', function () {
+it('renders factory cost as read-only when revising a financial draft', function () {
     $this->signInBiddingUser('finance', 'MMC');
     $this->post(route('finance.plans.store'), financialPlanPayload())->assertRedirect();
     $plan = ProjectFinancialPlan::query()->sole();
 
     $this->get(route('finance.plans.edit', $plan))
         ->assertSee('Cost of Sales')
-        ->assertSee('name="inputs[factory_cost]"', false)
+        ->assertSee('id="input-factory_cost" name="inputs[factory_cost]" type="number" step="0.01" min="0" required value="50000.00" readonly', false)
         ->assertSee('value="50000.00"', false)
         ->assertSee('name="input_percent[pf1_rate]"', false)
         ->assertSee('value="1.00"', false);

@@ -19,5 +19,9 @@
             </div>
         @endif
     </td>
+    <td class="w-56 px-3 py-3">
+        <label class="sr-only" for="supplier-price-{{ $item->package_id }}-{{ $item->item_id }}">Supplier price for {{ $item->item_name ?: 'item '.$item->item_id }}</label>
+        <input id="supplier-price-{{ $item->package_id }}-{{ $item->item_id }}" name="costs[{{ $allocationToken }}][unit_cost]" type="number" min="0" step="0.0001" value="{{ old('costs.'.$allocationToken.'.unit_cost') }}" placeholder="Enter unit price" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm tabular-nums" aria-label="Supplier unit price">
+    </td>
     <td class="px-3 py-3 tabular-nums text-slate-600">{{ $item->qty ?? '—' }} {{ $item->unit }}</td>
 </tr>

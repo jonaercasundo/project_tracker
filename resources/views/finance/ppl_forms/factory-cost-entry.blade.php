@@ -80,17 +80,17 @@
                         <p class="mt-1 text-xs text-slate-500">Item, key stage, and quantity are read-only project allocations. Check the items supplied by the factory above.</p>
                     </div>
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[700px] text-left text-xs">
+                        <table class="w-full min-w-[900px] text-left text-xs">
                             <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                <tr><th scope="col" class="px-3 py-3">Select</th><th scope="col" class="px-3 py-3">Item</th><th scope="col" class="px-3 py-3">Qty per package</th></tr>
+                                <tr><th scope="col" class="px-3 py-3">Select</th><th scope="col" class="px-3 py-3">Item</th><th scope="col" class="px-3 py-3">Supplier price</th><th scope="col" class="px-3 py-3">Qty per package</th></tr>
                             </thead>
                             @foreach ($implementationAllocations['stages']->concat($implementationAllocations['items']->has('') ? [null] : []) as $stage)
                                 <tbody class="divide-y divide-slate-100">
-                                    <tr class="bg-emerald-50"><th scope="rowgroup" colspan="3" class="px-3 py-2 font-bold text-emerald-950">{{ $stage ? 'Key stage '.($stage->keystage_num ?? $stage->keystage_id).($stage->description ? ' · '.$stage->description : '') : 'Items without a key stage' }}</th></tr>
+                                    <tr class="bg-emerald-50"><th scope="rowgroup" colspan="4" class="px-3 py-2 font-bold text-emerald-950">{{ $stage ? 'Key stage '.($stage->keystage_num ?? $stage->keystage_id).($stage->description ? ' · '.$stage->description : '') : 'Items without a key stage' }}</th></tr>
                                     @forelse ($implementationAllocations['items']->get($stage?->keystage_id ?? '', []) as $item)
                                         @include('finance.ppl_forms.partials.factory-cost-implementation-allocation-row', ['item' => $item])
                                     @empty
-                                        <tr><td colspan="3" class="px-3 py-3 text-slate-500">No items allocated to this key stage.</td></tr>
+                                        <tr><td colspan="4" class="px-3 py-3 text-slate-500">No items allocated to this key stage.</td></tr>
                                     @endforelse
                                 </tbody>
                             @endforeach
@@ -100,8 +100,8 @@
 
                 <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="supplier-prices-heading">
                     <div>
-                        <h2 id="supplier-prices-heading" class="text-sm font-bold text-slate-900">Selected item prices</h2>
-                        <p class="mt-1 text-xs text-slate-500">The allocated quantity comes from the project package. Enter this supplier's unit price for each checked item.</p>
+                        <h2 id="supplier-prices-heading" class="text-sm font-bold text-slate-900">Invoice allocation details</h2>
+                        <p class="mt-1 text-xs text-slate-500">For invoice actuals, enter a source allocation key for each checked item. Supplier prices are entered in the allocation table above.</p>
                     </div>
                     @php($implementationItems = $implementationAllocations['items']->flatten(1))
                     @foreach ($implementationItems as $item)
@@ -110,7 +110,6 @@
                             <h3 class="text-xs font-semibold text-slate-900">{{ $item->item_name ?: 'Item '.$item->item_id }} <span class="font-normal text-slate-500">· Package {{ $item->package_num ?? '—' }} · {{ $item->unit }}</span></h3>
                             <p class="mt-2 text-xs text-slate-600">Allocated quantity: {{ $item->qty ?? '—' }} {{ $item->unit }}</p>
                             <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                                <label class="text-xs font-semibold text-slate-700">Supplier unit price<input name="costs[{{ $allocationToken }}][unit_cost]" type="number" min="0" step="0.0001" value="{{ old('costs.'.$allocationToken.'.unit_cost') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
                                 <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Source allocation key<input name="costs[{{ $allocationToken }}][source_allocation_key]" maxlength="160" value="{{ old('costs.'.$allocationToken.'.source_allocation_key') }}" placeholder="Required for invoice actuals" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
                             </div>
                         </div>

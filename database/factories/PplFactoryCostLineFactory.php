@@ -26,6 +26,7 @@ class PplFactoryCostLineFactory extends Factory
             'description' => fake()->words(3, true),
             'unit' => 'pcs',
             'supplier_name' => fake()->company(),
+            'purchase_origin' => 'local',
             'quantity' => '2.000',
             'unit_cost' => '10.0000',
             'currency' => 'PHP',

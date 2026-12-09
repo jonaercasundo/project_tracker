@@ -14,8 +14,14 @@ class PplFactoryCostService
             return null;
         }
 
-        return (string) BigDecimal::of((string) $line->quantity)
+        $purchaseCosts = BigDecimal::of((string) $line->quantity)
             ->multipliedBy((string) $line->unit_cost)
+            ->plus((string) ($line->tax_amount ?? '0'))
+            ->plus((string) ($line->shipping_amount ?? '0'))
+            ->plus((string) ($line->brokerage_amount ?? '0'))
+            ->plus((string) ($line->other_cost_amount ?? '0'));
+
+        return (string) $purchaseCosts
             ->multipliedBy((string) $line->exchange_rate_php)
             ->toScale(2, RoundingMode::HALF_UP);
     }

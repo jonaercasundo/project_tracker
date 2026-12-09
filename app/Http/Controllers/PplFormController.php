@@ -376,13 +376,21 @@ class PplFormController extends Controller
             'supplier_name' => ['required', 'string', 'max:255'],
             'quantity' => ['nullable', 'numeric', 'gt:0', 'decimal:0,3', 'max:999999999999.999'],
             'unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'purchase_origin' => ['nullable', Rule::in(['local', 'international'])],
             'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'exchange_rate_php' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:999999999.999999'],
             'cost_type' => ['required', Rule::in(['quote', 'actual'])],
             'source_reference' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:255'],
+            'tax_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'withholding_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'shipping_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'brokerage_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'other_cost_label' => ['nullable', 'string', 'max:100'],
+            'other_cost_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
             'source_allocation_key' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:160'],
         ]);
-        if (($validated['currency'] ?? null) === 'PHP') {
+        $validated['purchase_origin'] ??= $validated['currency'] === 'USD' ? 'international' : 'local';
+        if ($validated['currency'] === 'PHP') {
             $validated['exchange_rate_php'] = '1';
         }
 
@@ -466,17 +474,20 @@ class PplFormController extends Controller
             'supplier_name' => ['required', 'string', 'max:255'],
             'selected_allocations' => ['required', 'array', 'min:1', 'max:500'],
             'selected_allocations.*' => ['required', 'string', 'distinct', 'regex:/^implementation:\\d+:\\d+$/D'],
-            'cost_type' => ['required', Rule::in(['quote', 'actual'])],
-            'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
-            'exchange_rate_php' => ['nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:999999999.999999'],
-            'source_reference' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:255'],
+            'purchase_origin' => ['required', Rule::in(['local', 'international'])],
+            'exchange_rate_php' => [Rule::requiredIf($request->input('purchase_origin') === 'international'), 'nullable', 'numeric', 'gt:0', 'decimal:0,6', 'max:999999999.999999'],
             'costs' => ['required', 'array'],
             'costs.*.unit_cost' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
-            'costs.*.source_allocation_key' => [Rule::requiredIf($request->input('cost_type') === 'actual'), 'nullable', 'string', 'max:160'],
+            'costs.*.tax_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.withholding_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.shipping_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.brokerage_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.other_cost_label' => ['nullable', 'string', 'max:100'],
+            'costs.*.other_cost_amount' => ['nullable', 'numeric', 'min:0', 'decimal:0,4', 'max:99999999999.9999'],
+            'costs.*.source_allocation_key' => ['nullable', 'string', 'max:160'],
         ]);
-        if ($validated['currency'] === 'PHP') {
-            $validated['exchange_rate_php'] = '1';
-        }
+        $validated = array_merge($validated, $this->factoryCostCurrencyAttributes($validated));
+        $validated['cost_type'] = 'actual';
 
         DB::transaction(function () use ($sourceIds, $validated, $company, $request, $sourceLinks, $audit, $details, $lifecycle): void {
             $context = $this->factoryCostEntryContext($sourceIds, $company, true);
@@ -524,10 +535,11 @@ class PplFormController extends Controller
                 ], $details, $lifecycle);
                 $itemCosts = $validated['costs'][$allocationToken] ?? [];
                 $itemCosts['supplier_name'] = $validated['supplier_name'];
+                $itemCosts['purchase_origin'] = $validated['purchase_origin'];
                 $itemCosts['currency'] = $validated['currency'];
                 $itemCosts['exchange_rate_php'] = $validated['exchange_rate_php'] ?? null;
                 $itemCosts['cost_type'] = $validated['cost_type'];
-                $itemCosts['source_reference'] = $validated['source_reference'] ?? null;
+                $itemCosts['source_reference'] = null;
                 $attributes = $this->factoryCostAttributesFromImplementationAllocation($itemCosts, $allocation, (int) $company->company_id, $form);
                 $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null);
                 $line = $form->factoryCostLines()->create($attributes);
@@ -885,12 +897,23 @@ class PplFormController extends Controller
             $item = $this->factoryCostCatalogItem($form, (int) $company->company_id, (int) $validated['catalog_item_id']);
             $attributes = $this->factoryCostAttributes($validated, $item, (int) $company->company_id, $form);
             $this->rejectDuplicateFactoryAllocation((int) $company->company_id, $attributes['source_allocation_key'] ?? null, $costLine->getKey());
-            $before = $costLine->only(['supplier_name', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php', 'cost_type', 'source_reference', 'source_allocation_key']);
+            $before = $costLine->only(['supplier_name', 'purchase_origin', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php', 'tax_amount', 'withholding_amount', 'shipping_amount', 'brokerage_amount', 'other_cost_label', 'other_cost_amount', 'cost_type', 'source_reference', 'source_allocation_key']);
             $costLine->update($attributes);
             $audit->record($request->user(), 'ppl.factory_cost.updated', 'ppl_factory_cost_line', $costLine->getKey(), 'Factory cost line updated; prior values retained in the audit log.', (int) $company->company_id, ['before' => $before, 'after' => $costLine->only(array_keys($before))]);
         });
 
         return redirect()->route('ppl_forms.edit', ['id' => $form->getKey()])->with('success', 'Factory cost line updated.');
+    }
+
+    /** @return array{currency: string, exchange_rate_php: string|null} */
+    private function factoryCostCurrencyAttributes(array $validated): array
+    {
+        $isInternational = $validated['purchase_origin'] === 'international';
+
+        return [
+            'currency' => $isInternational ? 'USD' : 'PHP',
+            'exchange_rate_php' => $isInternational ? ($validated['exchange_rate_php'] ?? null) : '1',
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -902,9 +925,16 @@ class PplFormController extends Controller
             'lot_number' => $form->lot_number, 'region' => $form->region,
             'item_code' => $item->item_id, 'description' => $item->description ?: $item->item_name,
             'unit' => $item->unit ?: '—', 'supplier_name' => $validated['supplier_name'],
+            'purchase_origin' => $validated['purchase_origin'] ?? null,
             'quantity' => $validated['quantity'] ?? null, 'unit_cost' => $validated['unit_cost'] ?? null,
             'currency' => $validated['currency'],
             'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'tax_amount' => $validated['tax_amount'] ?? null,
+            'withholding_amount' => $validated['withholding_amount'] ?? null,
+            'shipping_amount' => $validated['shipping_amount'] ?? null,
+            'brokerage_amount' => $validated['brokerage_amount'] ?? null,
+            'other_cost_label' => $validated['other_cost_label'] ?? null,
+            'other_cost_amount' => $validated['other_cost_amount'] ?? null,
             'cost_type' => $validated['cost_type'], 'source_reference' => $validated['source_reference'] ?? null,
             'source_allocation_key' => $validated['source_allocation_key'] ?? null,
         ];
@@ -929,10 +959,17 @@ class PplFormController extends Controller
             'description' => $projectItem->item_description ?: $catalogItem?->description ?: $catalogItem?->item_name ?: 'Project item',
             'unit' => $projectItem->unit ?: $catalogItem?->unit ?: '—',
             'supplier_name' => $validated['supplier_name'],
+            'purchase_origin' => $validated['purchase_origin'] ?? null,
             'quantity' => $validated['quantity'] ?? null,
             'unit_cost' => $validated['unit_cost'] ?? null,
             'currency' => $validated['currency'],
             'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'tax_amount' => $validated['tax_amount'] ?? null,
+            'withholding_amount' => $validated['withholding_amount'] ?? null,
+            'shipping_amount' => $validated['shipping_amount'] ?? null,
+            'brokerage_amount' => $validated['brokerage_amount'] ?? null,
+            'other_cost_label' => $validated['other_cost_label'] ?? null,
+            'other_cost_amount' => $validated['other_cost_amount'] ?? null,
             'cost_type' => $validated['cost_type'],
             'source_reference' => $validated['source_reference'] ?? null,
             'source_allocation_key' => $validated['source_allocation_key'] ?? null,
@@ -990,10 +1027,17 @@ class PplFormController extends Controller
             'description' => $item->item_name ?: 'Implementation item '.$item->item_id,
             'unit' => $item->unit ?: '—',
             'supplier_name' => $validated['supplier_name'],
+            'purchase_origin' => $validated['purchase_origin'] ?? null,
             'quantity' => $item->qty === null ? null : (string) $item->qty,
             'unit_cost' => $validated['unit_cost'] ?? null,
             'currency' => $validated['currency'],
             'exchange_rate_php' => $validated['currency'] === 'PHP' ? '1' : ($validated['exchange_rate_php'] ?? null),
+            'tax_amount' => $validated['tax_amount'] ?? null,
+            'withholding_amount' => $validated['withholding_amount'] ?? null,
+            'shipping_amount' => $validated['shipping_amount'] ?? null,
+            'brokerage_amount' => $validated['brokerage_amount'] ?? null,
+            'other_cost_label' => $validated['other_cost_label'] ?? null,
+            'other_cost_amount' => $validated['other_cost_amount'] ?? null,
             'cost_type' => $validated['cost_type'],
             'source_reference' => $validated['source_reference'] ?? null,
             'source_allocation_key' => $validated['source_allocation_key'] ?? null,

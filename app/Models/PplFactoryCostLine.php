@@ -14,7 +14,8 @@ class PplFactoryCostLine extends Model
 
     protected $fillable = [
         'company_id', 'ppl_form_id', 'catalog_item_id', 'project_item_id', 'keystage_id', 'implementation_item_id', 'implementation_package_id', 'implementation_keystage_id', 'project_code', 'project_title', 'lot_number', 'region', 'item_code', 'description', 'unit',
-        'supplier_name', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php', 'cost_type',
+        'supplier_name', 'purchase_origin', 'quantity', 'unit_cost', 'currency', 'exchange_rate_php',
+        'tax_amount', 'withholding_amount', 'shipping_amount', 'brokerage_amount', 'other_cost_label', 'other_cost_amount', 'cost_type',
         'source_reference', 'source_allocation_key',
     ];
 
@@ -24,6 +25,11 @@ class PplFactoryCostLine extends Model
             'quantity' => 'decimal:3',
             'unit_cost' => 'decimal:4',
             'exchange_rate_php' => 'decimal:6',
+            'tax_amount' => 'decimal:4',
+            'withholding_amount' => 'decimal:4',
+            'shipping_amount' => 'decimal:4',
+            'brokerage_amount' => 'decimal:4',
+            'other_cost_amount' => 'decimal:4',
         ];
     }
 

@@ -52,7 +52,7 @@
                     @if ($sourceIds[$sourceKey] !== null)<input type="hidden" name="{{ $sourceKey }}" value="{{ $sourceIds[$sourceKey] }}">@endif
                 @endforeach
 
-                <section class="grid gap-4 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3" aria-labelledby="factory-supplier-heading">
+                <section class="grid gap-4 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3" aria-labelledby="factory-supplier-heading" data-purchase-settings>
                     <div class="sm:col-span-2 lg:col-span-3">
                         <h2 id="factory-supplier-heading" class="text-sm font-bold text-slate-900">Factory / supplier</h2>
                         <p class="mt-1 text-xs text-slate-500">Enter one supplier for the checked items. Use a separate entry for items supplied by a different factory.</p>
@@ -60,17 +60,14 @@
                     <label class="text-xs font-semibold text-slate-700">Factory / supplier name
                         <input name="supplier_name" required maxlength="255" value="{{ old('supplier_name') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                     </label>
-                    <label class="text-xs font-semibold text-slate-700">Cost type
-                        <select name="cost_type" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="quote" @selected(old('cost_type', 'quote') === 'quote')>Quote estimate</option><option value="actual" @selected(old('cost_type') === 'actual')>Invoice actual</option></select>
+                    <label class="text-xs font-semibold text-slate-700">Purchase location
+                        <select name="purchase_origin" required data-purchase-origin class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"><option value="local" @selected(old('purchase_origin', 'local') === 'local')>Local — Philippines (PHP)</option><option value="international" @selected(old('purchase_origin') === 'international')>International — USD</option></select>
                     </label>
-                    <label class="text-xs font-semibold text-slate-700">Currency
-                        <input name="currency" required minlength="3" maxlength="3" pattern="[A-Z]{3}" value="{{ old('currency', 'PHP') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase">
-                    </label>
-                    <label class="text-xs font-semibold text-slate-700">Exchange rate to PHP
-                        <input name="exchange_rate_php" type="number" min="0.000001" step="0.000001" value="{{ old('exchange_rate_php') }}" placeholder="PHP is fixed at 1" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
-                    </label>
-                    <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Quote / invoice reference
-                        <input name="source_reference" maxlength="255" value="{{ old('source_reference') }}" placeholder="Required for invoice actuals" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <div class="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" aria-live="polite">Purchase currency: <strong data-purchase-currency>PHP</strong>
+                        <p class="mt-1 text-[10px] text-slate-500">Local purchases are recorded in PHP. International purchases are recorded in USD.</p>
+                    </div>
+                    <label class="text-xs font-semibold text-slate-700" data-forex-wrapper hidden>Forex exchange (USD → PHP)
+                        <input name="exchange_rate_php" type="number" min="0.000001" step="0.000001" value="{{ old('exchange_rate_php') }}" placeholder="PHP for 1 USD" data-forex-input disabled class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
                     </label>
                 </section>
 
@@ -82,7 +79,7 @@
                     <div class="overflow-x-auto">
                         <table class="w-full min-w-[900px] text-left text-xs">
                             <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                <tr><th scope="col" class="px-3 py-3">Select</th><th scope="col" class="px-3 py-3">Item</th><th scope="col" class="px-3 py-3">Supplier price</th><th scope="col" class="px-3 py-3">Qty per package</th></tr>
+                                <tr><th scope="col" class="px-3 py-3">Select</th><th scope="col" class="px-3 py-3">Item</th><th scope="col" class="px-3 py-3">Supplier price (<span data-allocation-currency>PHP</span>)</th><th scope="col" class="px-3 py-3">Qty per package</th></tr>
                             </thead>
                             @foreach ($implementationAllocations['stages']->concat($implementationAllocations['items']->has('') ? [null] : []) as $stage)
                                 <tbody class="divide-y divide-slate-100">
@@ -100,8 +97,8 @@
 
                 <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="supplier-prices-heading">
                     <div>
-                        <h2 id="supplier-prices-heading" class="text-sm font-bold text-slate-900">Invoice allocation details</h2>
-                        <p class="mt-1 text-xs text-slate-500">For invoice actuals, enter a source allocation key for each checked item. Supplier prices are entered in the allocation table above.</p>
+                        <h2 id="supplier-prices-heading" class="text-sm font-bold text-slate-900">Tax and additional purchase costs</h2>
+                        <p class="mt-1 text-xs text-slate-500">Enter each selected item's costs in the purchase currency shown above. Withholding is tracked separately and excluded from landed cost.</p>
                     </div>
                     @php($implementationItems = $implementationAllocations['items']->flatten(1))
                     @foreach ($implementationItems as $item)
@@ -109,8 +106,13 @@
                         <div class="hidden rounded-lg border border-slate-200 p-3" data-cost-card="{{ $allocationToken }}">
                             <h3 class="text-xs font-semibold text-slate-900">{{ $item->item_name ?: 'Item '.$item->item_id }} <span class="font-normal text-slate-500">· Package {{ $item->package_num ?? '—' }} · {{ $item->unit }}</span></h3>
                             <p class="mt-2 text-xs text-slate-600">Allocated quantity: {{ $item->qty ?? '—' }} {{ $item->unit }}</p>
-                            <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                                <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Source allocation key<input name="costs[{{ $allocationToken }}][source_allocation_key]" maxlength="160" value="{{ old('costs.'.$allocationToken.'.source_allocation_key') }}" placeholder="Required for invoice actuals" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                @foreach (['tax_amount' => 'Tax amount', 'withholding_amount' => 'Withheld amount', 'shipping_amount' => 'Shipping', 'brokerage_amount' => 'Brokerage'] as $costField => $costLabel)
+                                    <label class="text-xs font-semibold text-slate-700">{{ $costLabel }} (<span data-cost-currency>PHP</span>)<input name="costs[{{ $allocationToken }}][{{ $costField }}]" type="number" min="0" step="0.0001" value="{{ old('costs.'.$allocationToken.'.'.$costField) }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
+                                @endforeach
+                                <label class="text-xs font-semibold text-slate-700">Other cost name<input name="costs[{{ $allocationToken }}][other_cost_label]" maxlength="100" value="{{ old('costs.'.$allocationToken.'.other_cost_label') }}" placeholder="Import duty, insurance, etc." class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
+                                <label class="text-xs font-semibold text-slate-700">Other cost amount (<span data-cost-currency>PHP</span>)<input name="costs[{{ $allocationToken }}][other_cost_amount]" type="number" min="0" step="0.0001" value="{{ old('costs.'.$allocationToken.'.other_cost_amount') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
+                                <label class="text-xs font-semibold text-slate-700 sm:col-span-2 lg:col-span-3">Source allocation key<input name="costs[{{ $allocationToken }}][source_allocation_key]" maxlength="160" value="{{ old('costs.'.$allocationToken.'.source_allocation_key') }}" placeholder="Optional PO / invoice allocation ID" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"></label>
                             </div>
                         </div>
                     @endforeach
@@ -120,12 +122,28 @@
             <script>
                 (() => {
                     const form = document.querySelector('[data-factory-cost-batch]');
+                    const purchaseOrigin = form?.querySelector('[data-purchase-origin]');
+                    const forexWrapper = form?.querySelector('[data-forex-wrapper]');
+                    const forexInput = form?.querySelector('[data-forex-input]');
+                    const updatePurchaseCurrency = () => {
+                        const isInternational = purchaseOrigin?.value === 'international';
+                        forexWrapper.hidden = !isInternational;
+                        forexInput.disabled = !isInternational;
+                        forexInput.required = isInternational;
+                        form.querySelector('[data-purchase-currency]').textContent = isInternational ? 'USD' : 'PHP';
+                        form.querySelector('[data-allocation-currency]').textContent = isInternational ? 'USD' : 'PHP';
+                        form.querySelectorAll('[data-cost-currency]').forEach((label) => {
+                            label.textContent = isInternational ? 'USD' : 'PHP';
+                        });
+                    };
                     const updateSelectedCostCards = () => {
                         const selected = new Set(Array.from(form.querySelectorAll('[data-allocation-select]:checked')).map((checkbox) => checkbox.value));
                         form.querySelectorAll('[data-cost-card]').forEach((card) => {
                             card.classList.toggle('hidden', !selected.has(card.dataset.costCard));
                         });
                     };
+                    purchaseOrigin?.addEventListener('change', updatePurchaseCurrency);
+                    updatePurchaseCurrency();
                     form?.querySelectorAll('[data-allocation-select]').forEach((checkbox) => checkbox.addEventListener('change', updateSelectedCostCards));
                     updateSelectedCostCards();
                 })();

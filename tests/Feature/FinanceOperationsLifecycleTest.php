@@ -4,6 +4,7 @@ use App\Models\BiddingKeyStage;
 use App\Models\Company;
 use App\Models\MmcPplSourceLink;
 use App\Models\New\Item as CatalogItem;
+use App\Models\PplFactoryCostLine;
 use App\Models\PplForm;
 use App\Models\Project;
 use App\Models\ProjectInformation;
@@ -11,6 +12,7 @@ use App\Models\ProjectItem;
 use App\Models\ProjectLifecycleTrack;
 use App\Models\ProjectLot;
 use App\Models\User;
+use App\Services\PplFactoryCostService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -286,7 +288,8 @@ it('shows implementation allocations from the matching lot when bidding items ar
         ->assertSee('Qty per package')
         ->assertSee('Supplier price')
         ->assertSee('Factory / supplier')
-        ->assertSee('Supplier unit price')
+        ->assertSee('Tax and additional purchase costs')
+        ->assertSee('Forex exchange (USD → PHP)')
         ->assertSee('Allocated quantity: 5 set')
         ->assertSee('Second selected allocation')
         ->assertDontSee('name="costs[implementation:'.$selectedAllocation['package_id'].':'.$selectedAllocation['item_id'].'][quantity]"', false)
@@ -303,15 +306,25 @@ it('shows implementation allocations from the matching lot when bidding items ar
         'project_information_id' => $track->project_information_id,
         'track_id' => $track->getKey(),
         'bidding_lot_id' => $biddingLot->getKey(),
+        'selected_allocations' => [$allocationToken],
+        'supplier_name' => 'Missing Forex Supplier',
+        'purchase_origin' => 'international',
+        'costs' => [$allocationToken => ['unit_cost' => '125.5000']],
+    ])->assertSessionHasErrors('exchange_rate_php');
+    $this->assertDatabaseMissing('ppl_factory_cost_lines', ['supplier_name' => 'Missing Forex Supplier']);
+
+    $this->post(route('finance.ppl.factory_cost_entry.batch'), [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+        'bidding_lot_id' => $biddingLot->getKey(),
         'selected_allocations' => [$allocationToken, $secondAllocationToken],
         'supplier_name' => 'Per Item Factory',
         'costs' => [
-            $allocationToken => ['unit_cost' => '125.5000', 'source_allocation_key' => ''],
+            $allocationToken => ['unit_cost' => '125.5000', 'tax_amount' => '8.5000', 'withholding_amount' => '3.0000', 'shipping_amount' => '2.0000', 'brokerage_amount' => '1.0000', 'other_cost_label' => 'Insurance', 'other_cost_amount' => '4.0000'],
             $secondAllocationToken => ['unit_cost' => '80.2500', 'source_allocation_key' => ''],
         ],
-        'currency' => 'PHP',
-        'cost_type' => 'quote',
-        'source_reference' => 'QUOTE-ALLOC-1',
+        'purchase_origin' => 'local',
     ])->assertRedirect(route('finance.ppl.factory_cost_entry', [
         'project_id' => $track->project_id,
         'project_information_id' => $track->project_information_id,
@@ -328,8 +341,15 @@ it('shows implementation allocations from the matching lot when bidding items ar
         'supplier_name' => 'Per Item Factory',
         'quantity' => '5.000',
         'unit_cost' => '125.5000',
+        'tax_amount' => '8.5000',
+        'withholding_amount' => '3.0000',
+        'shipping_amount' => '2.0000',
+        'brokerage_amount' => '1.0000',
+        'other_cost_label' => 'Insurance',
+        'other_cost_amount' => '4.0000',
+        'purchase_origin' => 'local',
         'currency' => 'PHP',
-        'cost_type' => 'quote',
+        'cost_type' => 'actual',
     ]);
     $this->assertDatabaseHas('ppl_factory_cost_lines', [
         'item_code' => (string) $secondItemId,
@@ -339,8 +359,32 @@ it('shows implementation allocations from the matching lot when bidding items ar
         'supplier_name' => 'Per Item Factory',
         'quantity' => '2.000',
         'unit_cost' => '80.2500',
-        'cost_type' => 'quote',
+        'cost_type' => 'actual',
     ]);
+
+    $this->post(route('finance.ppl.factory_cost_entry.batch'), [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'track_id' => $track->getKey(),
+        'bidding_lot_id' => $biddingLot->getKey(),
+        'selected_allocations' => [$secondAllocationToken],
+        'supplier_name' => 'International Factory',
+        'purchase_origin' => 'international',
+        'exchange_rate_php' => '56.250000',
+        'costs' => [
+            $secondAllocationToken => ['unit_cost' => '10.0000', 'tax_amount' => '2.0000', 'withholding_amount' => '0.5000', 'shipping_amount' => '1.0000'],
+        ],
+    ])->assertRedirect(route('finance.ppl.factory_cost_entry', [
+        'project_id' => $track->project_id,
+        'project_information_id' => $track->project_information_id,
+        'bidding_lot_id' => $biddingLot->getKey(),
+        'track_id' => $track->getKey(),
+    ]));
+
+    $internationalLine = PplFactoryCostLine::query()->where('supplier_name', 'International Factory')->firstOrFail();
+    expect($internationalLine->currency)->toBe('USD')
+        ->and($internationalLine->exchange_rate_php)->toBe('56.250000')
+        ->and(app(PplFactoryCostService::class)->amountInPhp($internationalLine))->toBe('1293.75');
 });
 
 it('rejects direct Factory Cost entry when the user lacks Finance permission or the project belongs to another company', function () {

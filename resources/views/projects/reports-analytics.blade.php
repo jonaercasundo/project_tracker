@@ -208,7 +208,7 @@
             <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-labelledby="logistics-delivery-progress-title">
                 <header>
                     <h2 id="logistics-delivery-progress-title" class="text-sm font-black uppercase tracking-[0.12em] text-slate-800">Schools Delivered by Logistics</h2>
-                    <p class="mt-1 text-xs text-slate-500">Unique assigned schools with at least one completed, valid delivery receipt.</p>
+                    <p class="mt-1 text-xs text-slate-500">Unique assigned schools with a completed, valid delivery receipt or a Delivered status from their partner in the Logistics Channel.</p>
                     <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-semibold text-slate-600" aria-label="Delivery status legend">
                         <li class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-emerald-600" aria-hidden="true"></span>Compliant</li>
                         <li class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-sm bg-rose-600" aria-hidden="true"></span>Non-compliant</li>

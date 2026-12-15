@@ -18,7 +18,7 @@
                     Save the terminal settings to start syncing.
                 @elseif ($busy)
                     {{ $latest->status === 'pending' ? 'Queued for the next minute.' : 'Importing punches from the G1…' }}
-                    <a class="text-blue-700" href="{{ request()->fullUrl() }}">Refresh status</a>
+                    <a class="text-blue-700" href="{{ route('hr.attendance.index', request()->only('employee_id', 'date', 'page')) }}">Refresh status</a>
                 @elseif ($latest?->status === 'failed')
                     <span class="text-rose-700">{{ $latest->message }}</span>
                 @elseif ($latest)

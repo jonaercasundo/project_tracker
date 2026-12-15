@@ -28,7 +28,7 @@ class MmcAttendanceController extends Controller
         return view('hr.attendance', [
             'configured' => $sync->connection() !== null,
             'latest' => DB::table('mmc_attendance_syncs')->latest('id')->first(),
-            'punches' => $punches->latest('punched_at')->latest('id')->paginate(30)->withQueryString(),
+            'punches' => $punches->latest('punched_at')->latest('id')->paginate(30)->withPath(route('hr.attendance.index'))->appends($filters),
         ]);
     }
 

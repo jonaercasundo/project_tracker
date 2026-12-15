@@ -83,7 +83,19 @@ class HrEmployeeController extends Controller
 
     private function form(HrEmployee $employee): View
     {
+        $suggestions = [
+            'department' => ['Accounting', 'Administration', 'Construction', 'Engineering', 'Finance', 'Human Resources', 'IT', 'Logistics', 'Operations', 'Purchasing', 'Sales', 'Warehouse'],
+            'position' => ['Accountant', 'Administrative Assistant', 'Department Head', 'Driver', 'HR Officer', 'Manager', 'Project Engineer', 'Project Manager', 'Sales Executive', 'Staff', 'Supervisor', 'Warehouse Officer'],
+        ];
+        foreach ($suggestions as $field => $defaults) {
+            $suggestions[$field] = HrEmployee::query()->whereNotNull($field)->distinct()->pluck($field)
+                ->concat($defaults)->filter(fn (string $value): bool => filled($value))
+                ->unique(fn (string $value): string => mb_strtolower($value))
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE)->values();
+        }
+
         return view('hr.employees.form', [
+            'suggestions' => $suggestions,
             'employee' => $employee,
             'companies' => HrEmployee::COMPANIES,
             'prefixes' => DB::table('mmc_attendance_prefixes')->pluck('company', 'prefix'),

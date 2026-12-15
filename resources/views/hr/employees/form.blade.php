@@ -7,7 +7,7 @@
             <p class="mt-1 text-sm text-slate-500">This HR profile does not grant a Tracker login.</p>
         </div>
         <form action="{{ $employee->exists ? route('hr.employees.update', $employee) : route('hr.employees.store') }}" method="POST"
-              class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+              class="rounded-2xl border border-slate-200 bg-white shadow-sm"
               x-data="{ bio: @js(old('bio_id', $employee->bio_id) ?? ''), prefixes: @js($prefixes) }">
             @csrf
             @if ($employee->exists)
@@ -54,8 +54,10 @@
             <section class="space-y-4 border-t border-slate-100 p-6">
                 <h2 class="font-bold text-slate-900">Work and contact <span class="text-xs font-normal text-slate-500">(optional)</span></h2>
                 <div class="grid gap-4 text-sm font-semibold text-slate-700 sm:grid-cols-2">
+                    @foreach (['department' => 'Department', 'position' => 'Position'] as $name => $label)
+                        @include('hr.employees.work-dropdown', ['options' => $suggestions[$name]])
+                    @endforeach
                     @foreach ([
-                        ['department', 'Department', 'text', 100], ['position', 'Position', 'text', 100],
                         ['email', 'Work email', 'email', 255], ['phone', 'Phone', 'tel', 40],
                     ] as [$name, $label, $type, $limit])
                         <label>{{ $label }}
@@ -67,7 +69,7 @@
                     </label>
                 </div>
             </section>
-            <div class="flex items-center justify-end gap-4 border-t border-slate-100 bg-slate-50 px-6 py-4">
+            <div class="flex items-center justify-end gap-4 rounded-b-2xl border-t border-slate-100 bg-slate-50 px-6 py-4">
                 <a href="{{ $back }}" class="text-sm font-bold text-slate-600">Cancel</a>
                 <button class="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800">{{ $employee->exists ? 'Save changes' : 'Create employee' }}</button>
             </div>

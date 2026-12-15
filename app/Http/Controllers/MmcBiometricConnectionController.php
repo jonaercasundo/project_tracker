@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateMmcBiometricConnectionRequest;
 use App\Models\MmcBiometricConnection;
+use App\Services\ZktecoConnection;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Schema;
@@ -14,7 +15,7 @@ class MmcBiometricConnectionController extends Controller
     {
         $storageAvailable = Schema::hasTable('mmc_biometric_connections');
         $connection = $storageAvailable
-            ? MmcBiometricConnection::query()->whereKey('MMC')->first()
+            ? $this->savedTerminal()
             : null;
 
         return view('hr.biometric-connection.index', [
@@ -29,46 +30,38 @@ class MmcBiometricConnectionController extends Controller
             return redirect()->route('hr.biometric.index')->with('error', 'Apply the biometric connection migration before saving device details.');
         }
 
-        $details = $request->validated();
-        if (filled($details['password'] ?? null)) {
-            $details['comm_key'] = $details['password'];
+        $connection = MmcBiometricConnection::query()->firstOrNew(['id' => 'MMC']);
+        $details = $request->safe()->except('password');
+        $details['tcp_port'] = (int) $details['tcp_port'];
+        $connection->fill($details);
+        if ($request->filled('password') || $connection->isDirty(['device_ip', 'tcp_port'])) {
+            $connection->comm_key = $request->validated('password');
         }
-        unset($details['password']);
-
-        MmcBiometricConnection::query()->updateOrCreate(['id' => 'MMC'], $details);
+        $connection->save();
 
         return redirect()->route('hr.biometric.index')->with('success', 'Biometric connection details saved.');
     }
 
-    public function test(UpdateMmcBiometricConnectionRequest $request): RedirectResponse
+    public function test(UpdateMmcBiometricConnectionRequest $request, ZktecoConnection $terminal): RedirectResponse
     {
-        $details = $request->validated();
-        $errorCode = 0;
-        $errorMessage = '';
-        $socket = @fsockopen(
-            $details['device_ip'],
-            (int) $details['tcp_port'],
-            $errorCode,
-            $errorMessage,
-            3,
-        );
-
-        if ($socket === false) {
-            return redirect()->route('hr.biometric.index')
-                ->withInput($request->safe()->except('password')->all())
-                ->with('connection_test', [
-                    'status' => 'failure',
-                    'message' => "The Tracker server could not reach {$details['device_ip']}:{$details['tcp_port']}. Check the G1 network settings, power, and firewall.",
-                ]);
+        $details = $request->safe()->except('password');
+        $key = $request->validated('password');
+        if (blank($key) && Schema::hasTable('mmc_biometric_connections')) {
+            $key = $this->savedTerminal()?->comm_key;
         }
 
-        fclose($socket);
+        $result = $terminal->test($details['device_ip'], (int) $details['tcp_port'], $key);
 
         return redirect()->route('hr.biometric.index')
-            ->withInput($request->safe()->except('password')->all())
-            ->with('connection_test', [
-                'status' => 'success',
-                'message' => "TCP port {$details['tcp_port']} on {$details['device_ip']} is reachable from the Tracker server. The Comm Key and device protocol were not checked.",
-            ]);
+            ->withInput($details)
+            ->with('connection_test', $result);
+    }
+
+    private function savedTerminal(): ?MmcBiometricConnection
+    {
+        return MmcBiometricConnection::query()->whereKey('MMC')
+            ->where('device_ip', config('services.zkteco.ip'))
+            ->where('tcp_port', config('services.zkteco.port'))
+            ->first();
     }
 }

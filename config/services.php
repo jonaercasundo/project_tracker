@@ -26,6 +26,10 @@ return [
         'assistant_model' => env('OPENAI_ASSISTANT_MODEL', 'gpt-5.5'),
         'assistant_timeout' => env('OPENAI_ASSISTANT_TIMEOUT', 90),
     ],
+    'zkteco' => [
+        'ip' => env('ZKTECO_IP', '192.168.0.12'),
+        'port' => (int) env('ZKTECO_PORT', 4370),
+    ],
     'mmc_platform' => [
         'base_url' => env('MMC_PLATFORM_API_BASE_URL'),
         'read_key' => env('MMC_PLATFORM_READ_KEY'),

@@ -44,12 +44,12 @@
 
                     <div class="grid gap-4 sm:grid-cols-2">
                         <label class="text-xs font-semibold text-slate-700">Device IP address
-                            <input name="device_ip" value="{{ old('device_ip', $connection?->device_ip) }}" required inputmode="decimal" autocomplete="off" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="e.g. 192.168.1.201">
+                            <input name="device_ip" value="{{ config('services.zkteco.ip') }}" required readonly inputmode="decimal" autocomplete="off" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500">
                             @error('device_ip')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>
                         <label class="text-xs font-semibold text-slate-700">TCP COMM Port
-                            <input type="number" name="tcp_port" value="{{ old('tcp_port', $connection?->tcp_port ?? 4370) }}" required min="1" max="65535" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500">
-                            <span class="mt-1 block font-normal text-slate-500">G1 manual default: 4370. Change it if the terminal uses another port.</span>
+                            <input type="number" name="tcp_port" value="{{ config('services.zkteco.port') }}" required readonly min="1" max="65535" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500">
+                            <span class="mt-1 block font-normal text-slate-500">The Tracker server sets the approved IP address and port.</span>
                             @error('tcp_port')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>
                         <label class="text-xs font-semibold text-slate-700">Device ID
@@ -62,8 +62,8 @@
                             @error('device_serial')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>
                         <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Comm Key <span class="font-normal text-slate-400">(optional)</span>
-                            <input type="password" name="password" maxlength="255" autocomplete="new-password" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ $connection?->comm_key ? 'Saved securely · leave blank to keep current key' : 'Enter the Comm Key set on the terminal' }}">
-                            <span class="mt-1 block font-normal text-slate-500">The key must match the G1’s PC Connection Comm Key. Saved keys are encrypted.</span>
+                            <input type="password" name="password" maxlength="10" inputmode="numeric" autocomplete="new-password" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ $connection?->comm_key ? 'Saved securely · leave blank to keep current key' : 'Enter the Comm Key set on the terminal' }}">
+                            <span class="mt-1 block font-normal text-slate-500">Use the numeric Comm Key from PC Connection. Saved keys are encrypted.</span>
                             @error('password')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>
                     </div>
@@ -75,7 +75,7 @@
                 </aside>
 
                 <div class="flex flex-col gap-3 bg-slate-50/70 p-5 sm:flex-row sm:items-center sm:justify-between sm:px-7">
-                    <p class="max-w-xl text-xs leading-5 text-slate-500">Test checks whether the Tracker server can reach the G1’s TCP port. Save settings stores the connection details for later use.</p>
+                    <p class="max-w-xl text-xs leading-5 text-slate-500">Test opens a G1 session using the entered or saved key. Testing clears unsaved keys. To keep a new key, enter it again and save.</p>
                     <div class="flex flex-wrap gap-2">
                         <button type="submit" formaction="{{ route('hr.biometric.test') }}" class="inline-flex shrink-0 items-center justify-center rounded-xl border border-blue-200 bg-white px-5 py-2.5 text-xs font-bold text-blue-800 transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">Test connection</button>
                         <button type="submit" class="inline-flex shrink-0 items-center justify-center rounded-xl bg-blue-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50" @disabled(! $storageAvailable)>Save settings</button>

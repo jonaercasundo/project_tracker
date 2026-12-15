@@ -85,3 +85,20 @@ it('forbids directory access and changes outside MMC HR', function (string $role
     $this->put(route('hr.employees.update', $employee))->assertForbidden();
     $this->assertDatabaseCount('hr_employees', 1);
 })->with([['user', 'MMC'], ['HR', 'MI']]);
+
+it('suggests saved work details on both forms and accepts new or empty values', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['department' => 'Design & Planning', 'position' => 'Design Lead']);
+    $create = $this->get(route('hr.employees.create'))->assertOk();
+    $create->assertSee('role="combobox"', false);
+    expect($create->viewData('suggestions')['department'])->toContain('Design & Planning', 'Accounting');
+    $payload = ['company' => 'MI', 'employee_number' => '071', 'full_name' => 'Example Staff',
+        'status' => 'active', 'department' => 'Design & Planning', 'position' => 'New Coordinator'];
+    $this->post(route('hr.employees.store'), $payload)->assertSessionHasNoErrors();
+    $edit = $this->get(route('hr.employees.edit', $employee))->assertOk()->assertSee('value="Design Lead"', false);
+    expect($edit->viewData('suggestions')['position'])->toContain('New Coordinator');
+    expect($edit->viewData('suggestions')['department']->duplicates())->toBeEmpty();
+    $new = HrEmployee::where('company', 'MI')->sole();
+    $this->put(route('hr.employees.update', $new), array_replace($payload, ['department' => '', 'position' => '']))->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('hr_employees', ['id' => $new->id, 'department' => null, 'position' => null]);
+});

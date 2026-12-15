@@ -3,6 +3,7 @@
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700 hover:text-blue-900">← HR workspace</a>
+                <a href="{{ route('hr.attendance.index') }}" class="ml-4 text-xs font-bold text-blue-700">View attendance &rarr;</a>
                 <p class="mt-4 text-[10px] font-extrabold uppercase tracking-[0.18em] text-blue-700">MMC · Time and attendance</p>
                 <h1 class="mt-1 text-2xl font-extrabold tracking-tight text-slate-900">ZKTeco G1 connection</h1>
                 <p class="mt-1 text-sm text-slate-500">Configure the G1 terminal’s TCP/IP communication settings.</p>
@@ -62,7 +63,7 @@
                             @error('device_serial')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>
                         <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Comm Key <span class="font-normal text-slate-400">(optional)</span>
-                            <input type="password" name="password" maxlength="10" inputmode="numeric" autocomplete="new-password" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ $connection?->comm_key ? 'Saved securely · leave blank to keep current key' : 'Enter the Comm Key set on the terminal' }}">
+                            <input type="password" name="password" maxlength="10" inputmode="numeric" autocomplete="new-password" class="mt-1.5 w-full rounded-xl border-slate-200 bg-white text-sm focus:border-blue-500 focus:ring-blue-500" placeholder="{{ filled($connection?->comm_key) ? 'Saved securely · leave blank to keep current key' : 'Enter the Comm Key set on the terminal' }}">
                             <span class="mt-1 block font-normal text-slate-500">Use the numeric Comm Key from PC Connection. Saved keys are encrypted.</span>
                             @error('password')<span class="mt-1 block text-xs font-medium text-rose-700">{{ $message }}</span>@enderror
                         </label>

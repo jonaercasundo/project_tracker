@@ -43,6 +43,7 @@ use App\Http\Controllers\MIForexRateController;
 use App\Http\Controllers\MIProductImageDraftController;
 use App\Http\Controllers\MIProductPriceComparisonController;
 use App\Http\Controllers\MIProductVariantInventoryController;
+use App\Http\Controllers\MmcAttendanceController;
 use App\Http\Controllers\MmcBiometricConnectionController;
 use App\Http\Controllers\MmcHrController;
 use App\Http\Controllers\MmcPlatformIntegrationController;
@@ -564,6 +565,11 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             Route::get('documents/{document}/history', [BiddingDocumentController::class, 'history'])->name('documents.history');
             Route::get('documents/{document}/versions/{version}/download', [BiddingDocumentController::class, 'downloadVersion'])->name('documents.versions.download');
         });
+    });
+    Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::get('/hr/attendance', [MmcAttendanceController::class, 'index'])->name('hr.attendance.index');
+        Route::post('/hr/attendance/sync', [MmcAttendanceController::class, 'sync'])
+            ->middleware('throttle:3,1')->name('hr.attendance.sync');
     });
     Route::get('/hr', [MmcHrController::class, 'index'])
         ->middleware(['company.context:MMC', 'role:HR'])

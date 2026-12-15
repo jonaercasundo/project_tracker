@@ -19,13 +19,29 @@ class ZktecoConnection
     /** @return array{status: string, message: string} */
     public function test(string $ip, int $port, #[\SensitiveParameter] ?string $key): array
     {
+        return $this->session($ip, $port, $key, false);
+    }
+
+    public function attendance(string $ip, int $port, #[\SensitiveParameter] ?string $key): string
+    {
+        $result = $this->session($ip, $port, $key, true);
+        if (! isset($result['data'])) {
+            throw new \DomainException($result['message']);
+        }
+
+        return $result['data'];
+    }
+
+    /** @return array{status:string,message:string}|array{data:string} */
+    private function session(string $ip, int $port, #[\SensitiveParameter] ?string $key, bool $download): array
+    {
         $socket = $this->openSocket($ip, $port);
         if (! $socket) {
             return $this->failure("Tracker could not reach $ip:$port. Check the server’s LAN or VPN connection and the G1 Ethernet settings.");
         }
 
         try {
-            stream_set_timeout($socket, 3);
+            stream_set_timeout($socket, $download ? 30 : 3);
             $reply = $this->exchange($socket, self::CONNECT, 0, 0);
             if (! $reply) {
                 return $this->failure("TCP connected to $ip:$port, but no valid ZKTeco response arrived.");
@@ -52,7 +68,25 @@ class ZktecoConnection
                 return $this->failure("The G1 declined the connection (response {$reply['code']}).");
             }
 
-            @fwrite($socket, $this->packet(self::EXIT_SESSION, $session, $reply['sequence'] + 1));
+            $sequence = $reply['sequence'];
+            try {
+                if ($download) {
+                    $read = function (?int $command = null, string $payload = '') use ($socket, $session, &$sequence): array {
+                        if ($command !== null) {
+                            $packet = $this->packet($command, $session, ++$sequence, $payload);
+                            if (@fwrite($socket, $packet) !== strlen($packet)) {
+                                throw new \DomainException('The G1 connection was interrupted.');
+                            }
+                        }
+
+                        return $this->readFrame($socket, $session, $sequence);
+                    };
+
+                    return ['data' => (new ZktecoAttendanceReader)->download($read)];
+                }
+            } finally {
+                @fwrite($socket, $this->packet(self::EXIT_SESSION, $session, $sequence + 1));
+            }
 
             return [
                 'status' => 'success',
@@ -96,10 +130,41 @@ class ZktecoConnection
         return $reply;
     }
 
+    /**
+     * @param  resource  $socket
+     * @return array{code:int,data:string}
+     */
+    private function readFrame(mixed $socket, int $session, int $sequence): array
+    {
+        $header = @stream_get_contents($socket, 8);
+        if (! $header || strlen($header) !== 8 || ! str_starts_with($header, self::MAGIC)) {
+            throw new \DomainException('The G1 did not send a complete frame.');
+        }
+        $size = unpack('V', $header, 4)[1];
+        if ($size < 8 || $size > 65544) {
+            throw new \DomainException('Unexpected G1 frame size.');
+        }
+        $body = @stream_get_contents($socket, $size);
+        if (! $body || strlen($body) !== $size) {
+            throw new \DomainException('Incomplete G1 download. Please retry.');
+        }
+        $reply = unpack('vcode/vchecksum/vsession/vsequence', $body);
+        if (($reply['session'] !== $session && ! ($reply['code'] === 1501 && $reply['session'] === 0)) || $reply['sequence'] !== $sequence || $this->sum($body) % 65535 !== 0) {
+            throw new \DomainException('Invalid G1 reply for command '.$sequence.' (code '.$reply['code'].').');
+        }
+
+        return ['code' => $reply['code'], 'data' => substr($body, 8)];
+    }
+
+    private function sum(#[\SensitiveParameter] string $body): int
+    {
+        return array_sum(unpack('v*', $body."\0"));
+    }
+
     private function packet(int $command, int $session, int $sequence, #[\SensitiveParameter] string $payload = ''): string
     {
         $body = pack('v4', $command, 0, $session, $sequence).$payload;
-        $checksum = 65535 - (array_sum(unpack('v*', $body)) % 65535);
+        $checksum = 65535 - ($this->sum($body) % 65535);
 
         return self::MAGIC.pack('V', strlen($body)).pack('v4', $command, $checksum, $session, $sequence).$payload;
     }

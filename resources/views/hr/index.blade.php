@@ -43,6 +43,8 @@
                         <p class="mt-1.5 text-xs leading-5 text-slate-500">{{ $description }}</p>
                         @if($title === 'ZKTeco G1 connection')
                             <a href="{{ route('hr.biometric.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">Configure connection <span aria-hidden="true">→</span></a>
+                        @elseif($title === 'Time and attendance')
+                            <a href="{{ route('hr.attendance.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">View attendance &rarr;</a>
                         @else
                             <div class="mt-auto pt-5 text-[10px] font-semibold text-slate-400">Module area</div>
                         @endif

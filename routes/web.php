@@ -568,6 +568,8 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
         Route::get('/hr/attendance', [MmcAttendanceController::class, 'index'])->name('hr.attendance.index');
+        Route::put('/hr/attendance/prefixes', [MmcAttendanceController::class, 'updatePrefixes'])
+            ->name('hr.attendance.prefixes.update');
         Route::post('/hr/attendance/sync', [MmcAttendanceController::class, 'sync'])
             ->middleware('throttle:3,1')->name('hr.attendance.sync');
     });

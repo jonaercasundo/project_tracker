@@ -97,6 +97,10 @@
         </a>
 
         @if($currentUser?->hasRole('HR') && $currentCompany?->code === 'MMC')
+            <a href="{{ route('hr.employees.index') }}" class="flex items-center gap-3 rounded-xl px-4 py-2.5 text-xs font-bold {{ request()->routeIs('hr.employees.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-50' }}">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M5.5 17a3.5 3.5 0 0 1 7 0M15 9h3m-3 4h3"/></svg>
+                Employee records
+            </a>
             <a href="{{ route('hr.attendance.index') }}" class="flex items-center gap-3 rounded-xl px-4 py-2.5 text-xs font-bold {{ request()->routeIs('hr.attendance.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-50' }}">
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 Time and attendance

@@ -26,7 +26,14 @@
                 @endphp
                 <tr>
                     <td class="px-5 py-3 font-semibold">{{ $bioId }}</td>
-                    <td class="whitespace-nowrap px-5 py-3">{{ $company ? $company.' - '.substr($bioId, 3) : 'Unmapped' }}</td>
+                    <td class="whitespace-nowrap px-5 py-3">
+                        {{ $company ? $company.' - '.substr($bioId, 3) : 'Unmapped' }}
+                        @if (isset($employees[$bioId]))
+                            <a href="{{ route('hr.employees.show', $employees[$bioId]) }}" class="block text-xs font-semibold text-blue-700">{{ $employees[$bioId]->full_name }}</a>
+                        @elseif (ctype_digit($bioId))
+                            <a href="{{ route('hr.employees.create', ['bio_id' => $bioId]) }}" class="block text-xs font-semibold text-blue-700">Add employee</a>
+                        @endif
+                    </td>
                     <td class="whitespace-nowrap px-5 py-3">{{ $recorded->format('M j, Y') }}</td>
                     <td class="whitespace-nowrap px-5 py-3 tabular-nums">{{ $recorded->format('h:i:s A') }}</td>
                     <td class="px-5 py-3">

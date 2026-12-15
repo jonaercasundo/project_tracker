@@ -5,6 +5,7 @@ use App\Services\MmcAttendanceSync;
 use App\Services\ZktecoConnection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Tests\MIWorkflowTestCase;
 
 pest()->extend(MIWorkflowTestCase::class);
@@ -13,6 +14,7 @@ beforeEach(function () {
     config(['services.zkteco.ip' => '192.168.0.12', 'services.zkteco.port' => 4370]);
     (require database_path('migrations/2026_11_27_095415_create_mmc_biometric_connections_table.php'))->up();
     (require database_path('migrations/2026_12_15_084309_create_mmc_attendance_punches_table.php'))->up();
+    (require database_path('migrations/2026_12_15_090637_create_mmc_attendance_prefixes_table.php'))->up();
 });
 
 it('returns the terminal result without flashing or saving the entered key', function (string $status) {
@@ -101,6 +103,7 @@ it('requires saved settings before queueing attendance', function () {
 
 it('keeps attendance viewing and syncing within MMC HR', function (string $role, string $company) {
     $this->signInMI($this->miUser($role, $company));
+    $this->put(route('hr.attendance.prefixes.update'))->assertForbidden();
     $this->get(route('hr.attendance.index'))->assertForbidden();
     $this->post(route('hr.attendance.sync'))->assertForbidden();
     $this->assertDatabaseCount('mmc_attendance_syncs', 0);
@@ -118,3 +121,34 @@ it('shows separate local date, time and terminal status for each attendance punc
     ])->assertSeeInOrder(['>Date<', '>Time<', '>Status<', 'Dec 15, 2026', '12:03:07 AM', '>IN<',
         '05:20:59 PM', '>OUT<', '>OT IN<', '>OT OUT<', '>Code 99<'], false);
 });
+
+it('maps the first three digits and keeps each original biometric ID', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->withoutVite();
+    foreach (['100053', '200053', '300053', '999053', '200'] as $bioId) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => $bioId, 'punched_at' => '2026-12-15 08:00:00', 'punch_code' => 0]);
+    }
+    $this->get(route('hr.attendance.index'))->assertOk()->assertSee('ID settings')
+        ->assertSee('bio_ID')->assertSee('200053')->assertSee('MI - 053')->assertSee('MMC - 053')
+        ->assertSee('MPC - 053')->assertSee('Unmapped')->assertDontSee('MMC - </td>', false);
+
+    $this->put(route('hr.attendance.prefixes.update'), ['mappings' => [
+        ['prefix' => '200', 'company' => 'MPC'], ['prefix' => '002', 'company' => 'MI'],
+    ]])->assertRedirectToRoute('hr.attendance.index')->assertSessionHasNoErrors();
+    $this->assertDatabaseHas('mmc_attendance_prefixes', ['prefix' => '002', 'company' => 'MI']);
+    $this->assertDatabaseCount('mmc_attendance_prefixes', 2);
+    $this->assertDatabaseCount('mmc_attendance_punches', 5);
+    $this->get(route('hr.attendance.index', ['employee_id' => 'MPC - 053']))->assertOk()
+        ->assertSee('200053')->assertSee('MPC - 053')->assertDontSee('300053');
+    $this->get(route('hr.attendance.index', ['bio_id' => '999053']))->assertOk()
+        ->assertSee('Unmapped')->assertDontSee('MPC - 053</td>', false);
+});
+
+it('keeps assigned prefixes when invalid mappings are submitted', function (string $prefix, string $company) {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->put(route('hr.attendance.prefixes.update'), ['mappings' => [
+        ['prefix' => '100', 'company' => 'MMC'], compact('prefix', 'company'),
+    ]])->assertSessionHasErrors();
+    $this->assertDatabaseHas('mmc_attendance_prefixes', ['prefix' => '100', 'company' => 'MI']);
+    $this->assertDatabaseCount('mmc_attendance_prefixes', 3);
+})->with([['100', 'MI'], ['1a0', 'MI'], ['12', 'MMC'], ['301', 'invalid']]);

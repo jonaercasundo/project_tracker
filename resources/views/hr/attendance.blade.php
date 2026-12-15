@@ -36,21 +36,7 @@
                 <button class="rounded-xl bg-slate-100 px-4 py-3">Filter</button>
                 <a class="py-3 text-blue-700" href="{{ route('hr.attendance.index') }}">Reset</a>
             </form>
-            <div class="overflow-x-auto">
-                <table class="w-full text-left text-sm text-slate-700">
-                    <caption class="px-5 pb-3 text-left text-xs text-slate-500">{{ number_format($punches->total()) }} punches · Times shown as recorded on the terminal</caption>
-                    <thead class="bg-slate-50 text-xs text-slate-500">
-                        <tr><th class="px-5 py-3">Employee ID</th><th class="px-5 py-3">Date and time</th><th class="px-5 py-3">G1 punch code</th></tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse ($punches as $punch)
-                            <tr><td class="px-5 py-3 font-semibold">{{ $punch->employee_id }}</td><td class="whitespace-nowrap px-5 py-3">{{ $punch->punched_at }}</td><td class="px-5 py-3">{{ $punch->punch_code }}</td></tr>
-                        @empty
-                            <tr><td colspan="3" class="p-6 text-center text-slate-500">No punches found.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+            @include('hr.attendance-table')
             <div class="p-5">{{ $punches->links() }}</div>
         </section>
     </div>

@@ -3,6 +3,7 @@
 use App\Models\MmcBiometricConnection;
 use App\Services\MmcAttendanceSync;
 use App\Services\ZktecoConnection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Tests\MIWorkflowTestCase;
 
@@ -104,3 +105,16 @@ it('keeps attendance viewing and syncing within MMC HR', function (string $role,
     $this->post(route('hr.attendance.sync'))->assertForbidden();
     $this->assertDatabaseCount('mmc_attendance_syncs', 0);
 })->with([['user', 'MMC'], ['HR', 'MI']]);
+
+it('shows separate local date, time and terminal status for each attendance punch', function () {
+    $rows = collect([0, 1, 4, 5, 99])->map(fn (int $code): object => (object) [
+        'employee_id' => '007',
+        'punched_at' => $code === 0 ? '2026-12-15 00:03:07' : '2026-12-15 17:20:59',
+        'punch_code' => $code,
+    ]);
+
+    $this->view('hr.attendance-table', [
+        'punches' => new LengthAwarePaginator($rows, 5, 30),
+    ])->assertSeeInOrder(['>Date<', '>Time<', '>Status<', 'Dec 15, 2026', '12:03:07 AM', '>IN<',
+        '05:20:59 PM', '>OUT<', '>OT IN<', '>OT OUT<', '>Code 99<'], false);
+});

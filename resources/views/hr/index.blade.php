@@ -21,7 +21,7 @@
             <div>
                 <p class="text-[10px] font-extrabold uppercase tracking-[0.18em] text-blue-700">Workspace map</p>
                 <h2 id="hr-areas-heading" class="mt-1 text-lg font-extrabold tracking-tight text-slate-900">People services</h2>
-                <p class="mt-1 text-sm text-slate-500">HR work areas are organized here as the module is established.</p>
+                <p class="mt-1 text-sm text-slate-500">Manage employee profiles, attendance and terminal settings.</p>
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -43,6 +43,8 @@
                         <p class="mt-1.5 text-xs leading-5 text-slate-500">{{ $description }}</p>
                         @if($title === 'ZKTeco G1 connection')
                             <a href="{{ route('hr.biometric.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">Configure connection <span aria-hidden="true">→</span></a>
+                        @elseif($title === 'Employee records')
+                            <a href="{{ route('hr.employees.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">View employees &rarr;</a>
                         @elseif($title === 'Time and attendance')
                             <a href="{{ route('hr.attendance.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">View attendance &rarr;</a>
                         @else
@@ -52,10 +54,5 @@
                 @endforeach
             </div>
         </section>
-
-        <aside class="flex items-start gap-3 rounded-2xl border border-cyan-100 bg-cyan-50/70 p-4 text-xs leading-5 text-cyan-950">
-            <svg class="mt-0.5 h-4 w-4 shrink-0 text-cyan-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8h.01M11 12h1v4h1m8-4a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-            <p><strong class="font-bold">Module foundation.</strong> Employee data and HR workflows can be added to these areas as requirements are defined.</p>
-        </aside>
     </div>
 </x-project_app-layout>

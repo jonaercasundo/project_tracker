@@ -30,6 +30,7 @@ use App\Http\Controllers\DeliveryReturnController;
 use App\Http\Controllers\DuplicateDrCleanupController;
 use App\Http\Controllers\EntryController;
 use App\Http\Controllers\Finance_Item;
+use App\Http\Controllers\HrEmployeeController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemManagementImportController;
@@ -567,6 +568,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         });
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::prefix('hr')->name('hr.')->group(function (): void {
+            Route::resource('employees', HrEmployeeController::class)->except('destroy');
+        });
         Route::get('/hr/attendance', [MmcAttendanceController::class, 'index'])->name('hr.attendance.index');
         Route::put('/hr/attendance/prefixes', [MmcAttendanceController::class, 'updatePrefixes'])
             ->name('hr.attendance.prefixes.update');

@@ -2,13 +2,12 @@
 
 namespace App\Http\Requests;
 
+use App\Models\HrEmployee;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateAttendancePrefixesRequest extends FormRequest
 {
-    public const COMPANIES = ['MI', 'MMC', 'MPC'];
-
     public function authorize(): bool
     {
         return $this->user()?->hasRole('HR') === true
@@ -22,7 +21,7 @@ class UpdateAttendancePrefixesRequest extends FormRequest
             'mappings' => ['required', 'array', 'list', 'min:1', 'max:50'],
             'mappings.*' => ['required', 'array:prefix,company'],
             'mappings.*.prefix' => ['required', 'string', 'regex:/^[0-9]{3}$/D', 'distinct:strict'],
-            'mappings.*.company' => ['required', 'string', Rule::in(self::COMPANIES)],
+            'mappings.*.company' => ['required', 'string', Rule::in(HrEmployee::COMPANIES)],
         ];
     }
 

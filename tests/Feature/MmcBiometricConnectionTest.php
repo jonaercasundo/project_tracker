@@ -15,6 +15,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_11_27_095415_create_mmc_biometric_connections_table.php'))->up();
     (require database_path('migrations/2026_12_15_084309_create_mmc_attendance_punches_table.php'))->up();
     (require database_path('migrations/2026_12_15_090637_create_mmc_attendance_prefixes_table.php'))->up();
+    (require database_path('migrations/2026_12_15_091346_create_hr_employees_table.php'))->up();
 });
 
 it('returns the terminal result without flashing or saving the entered key', function (string $status) {

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateAttendancePrefixesRequest;
+use App\Models\HrEmployee;
 use App\Services\MmcAttendanceSync;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -43,13 +44,18 @@ class MmcAttendanceController extends Controller
             $punches->whereBetween('punched_at', [$filters['date'].' 00:00:00', $filters['date'].' 23:59:59']);
         }
 
+        $page = $punches->latest('punched_at')->latest('id')->paginate(30)->withPath(route('hr.attendance.index'))->appends($filters);
+        $employees = HrEmployee::query()->whereIn('bio_id', $page->pluck('employee_id'))
+            ->get(['id', 'full_name', 'bio_id'])->keyBy('bio_id');
+
         return view('hr.attendance', [
+            'employees' => $employees,
             'mappings' => $mappings,
-            'companies' => UpdateAttendancePrefixesRequest::COMPANIES,
+            'companies' => HrEmployee::COMPANIES,
             'prefixes' => $mappings->pluck('company', 'prefix')->all(),
             'configured' => $sync->connection() !== null,
             'latest' => DB::table('mmc_attendance_syncs')->latest('id')->first(),
-            'punches' => $punches->latest('punched_at')->latest('id')->paginate(30)->withPath(route('hr.attendance.index'))->appends($filters),
+            'punches' => $page,
         ]);
     }
 

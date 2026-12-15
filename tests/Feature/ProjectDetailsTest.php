@@ -1871,7 +1871,7 @@ describe('project DR progress report', function () {
             ->assertSessionHasErrors('cutoff_date');
     });
 
-    it('counts completed deliveries for each logistics partner instead of pouch return dates', function () {
+    it('counts unique schools from completed receipts and partner delivery statuses', function () {
         $user = projectDetailsUser();
         $projectId = 502698;
         DB::table('projects')->insert(['project_id' => $projectId, 'project_name' => 'SME2']);
@@ -1934,13 +1934,13 @@ describe('project DR progress report', function () {
         ]);
 
         $billingStatus = Mockery::mock(BillingDocumentStatusService::class);
-        $billingStatus->shouldReceive('summarize')->once()->with($projectId)->andReturn([
+        $billingStatus->shouldReceive('summarize')->twice()->with($projectId)->andReturn([
             'total' => 0, 'processed' => 0, 'remaining' => 0, 'processed_today' => 0, 'source_error' => null,
         ]);
-        $billingStatus->shouldReceive('summarizeByLot')->once()->with($projectId)->andReturn([]);
+        $billingStatus->shouldReceive('summarizeByLot')->twice()->with($projectId)->andReturn([]);
         $this->app->instance(BillingDocumentStatusService::class, $billingStatus);
         $drProgressReport = Mockery::mock(ProjectDrProgressReportService::class);
-        $drProgressReport->shouldReceive('summarize')->once()->andReturn([]);
+        $drProgressReport->shouldReceive('summarize')->twice()->andReturn([]);
         $this->app->instance(ProjectDrProgressReportService::class, $drProgressReport);
 
         $this->get(route('projects.reports.analytics', ['project_id' => $projectId]))
@@ -1953,6 +1953,43 @@ describe('project DR progress report', function () {
                 && $summaries[0]['remaining'] === 1
                 && $summaries[0]['compliant'] === 1
                 && $summaries[0]['non_compliant'] === 0);
+
+        (require database_path('migrations/2026_10_13_062831_create_logistics_webhook_events_table.php'))->up();
+        (require database_path('migrations/2026_10_13_070536_create_logistics_dr_tracking_table.php'))->up();
+        foreach (['DR-1' => 'SCHOOL-1', 'DR-2' => ' school-2 ', 'DR-3' => 'SCHOOL-3', 'DR-4' => 'SCHOOL-2'] as $dr => $schoolId) {
+            $eventId = DB::table('logistics_webhook_events')->insertGetId([
+                'integration_id' => 'airspeed-test',
+                'external_event_id' => $dr,
+                'event_type' => 'delivery.delivered',
+                'dr_reference' => $dr,
+                'external_allocation_reference' => $schoolId,
+                'payload' => '{}',
+                'payload_hash' => hash('sha256', '{}'),
+                'event_occurred_at' => now(),
+            ]);
+            DB::table('logistics_dr_tracking')->insert([
+                'integration_id' => 'airspeed-test',
+                'project_id' => $projectId,
+                'school_id' => $schoolId,
+                'dr_reference' => $dr,
+                'school_scope_hash' => hash('sha256', $schoolId),
+                'dr_reference_hash' => hash('sha256', $dr),
+                'logistics_status' => 'delivered',
+                'latest_event_id' => $dr,
+                'latest_webhook_event_row_id' => $eventId,
+                'event_occurred_at' => now(),
+                'latest_sequence' => 1,
+                'last_synchronized_at' => now(),
+            ]);
+        }
+
+        $this->get(route('projects.reports.analytics', ['project_id' => $projectId]))
+            ->assertViewHas('logisticsDeliverySummaries', fn (array $summaries): bool => count($summaries) === 1
+                && $summaries[0]['total'] === 2
+                && $summaries[0]['delivered'] === 2
+                && $summaries[0]['remaining'] === 0
+                && $summaries[0]['compliant'] === 1
+                && $summaries[0]['non_compliant'] === 1);
     });
 
     it('shows only the linked MMC snapshot for the active company in reports and analytics', function () {

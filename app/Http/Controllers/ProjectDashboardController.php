@@ -105,7 +105,7 @@ class ProjectDashboardController extends Controller
                     });
             })
             ->orderBy('partner.name')
-            ->get(['partner.id', 'partner.name']);
+            ->get(['partner.id', 'partner.integration_id', 'partner.name']);
         if ($partners->isEmpty()) {
             return [];
         }
@@ -134,8 +134,21 @@ class ProjectDashboardController extends Controller
             ->map(fn (string $schoolId): string => mb_strtolower(trim($schoolId)))
             ->filter()
             ->flip();
+        $logisticsDeliveredSchools = Schema::hasTable('logistics_dr_tracking')
+            ? DB::table('logistics_dr_tracking')
+                ->where('project_id', $projectId)
+                ->whereIn('integration_id', $partners->pluck('integration_id'))
+                ->where('logistics_status', 'delivered')
+                ->distinct()
+                ->get(['integration_id', 'school_id'])
+                ->groupBy('integration_id')
+                ->map(fn (Collection $rows): Collection => $rows->pluck('school_id')
+                    ->map(fn (string $schoolId): string => mb_strtolower(trim($schoolId)))
+                    ->filter()
+                    ->flip())
+            : collect();
 
-        return $partners->map(function (object $partner) use ($schoolAssignments, $regionAssignments, $records, $deliveredSchoolKeys): array {
+        return $partners->map(function (object $partner) use ($schoolAssignments, $regionAssignments, $records, $deliveredSchoolKeys, $logisticsDeliveredSchools): array {
             $assignedSchools = collect($schoolAssignments->get($partner->id, []))
                 ->map(fn (object $assignment): string => mb_strtolower(trim((string) $assignment->school_id)))
                 ->filter()
@@ -154,7 +167,9 @@ class ProjectDashboardController extends Controller
             });
             $schools = $partnerRecords->groupBy(fn (object $record): string => mb_strtolower(trim((string) $record->school_id)));
             $total = $schools->count();
-            $deliveredSchools = $schools->filter(fn (Collection $schoolRecords, string $schoolId): bool => $deliveredSchoolKeys->has($schoolId));
+            $partnerDeliveredSchoolKeys = $logisticsDeliveredSchools->get($partner->integration_id, collect());
+            $deliveredSchools = $schools->filter(fn (Collection $schoolRecords, string $schoolId): bool => $deliveredSchoolKeys->has($schoolId)
+                || $partnerDeliveredSchoolKeys->has($schoolId));
             $complianceCounts = ['compliant' => 0, 'non_compliant' => 0, 'checking' => 0];
             foreach ($deliveredSchools as $schoolRecords) {
                 $complianceCounts[$this->masterlistComplianceCategory($schoolRecords)]++;

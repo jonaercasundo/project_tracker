@@ -1,18 +1,52 @@
 <x-project_app-layout>
     <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
-         x-data="{ selected: [], selectedType: '', employeeName: '' }">
+         x-data="{ selected: [], selectedType: '', employeeName: '', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
             <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, and the selected dates.</p>
         </div>
 
-        <form method="GET" action="{{ route('hr.compliance-report.index') }}" x-data="{ findingType: @js($filters['finding_type']) }" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+        <form method="GET" action="{{ route('hr.compliance-report.index') }}"
+              x-data="{
+                  findingType: @js($filters['finding_type']),
+                  cutoffType: @js($filters['cutoff_type']),
+                  cutoffMonth: @js($filters['cutoff_month']),
+                  cutoffYear: @js($filters['cutoff_year']),
+                  firstDay: @js($cutoffSettings['first_cutoff_day']),
+                  secondDay: @js($cutoffSettings['second_cutoff_day']),
+                  fillDates() {
+                      if (!this.cutoffType || !this.cutoffMonth || !this.cutoffYear) return;
+                      const date = (month, day) => new Date(Date.UTC(Number(this.cutoffYear), month, day)).toISOString().slice(0, 10);
+                      const month = Number(this.cutoffMonth) - 1;
+                      this.$refs.startDate.value = this.cutoffType === 'first'
+                          ? date(month - 1, this.secondDay + 1) : date(month, this.firstDay + 1);
+                      this.$refs.endDate.value = this.cutoffType === 'first'
+                          ? date(month, this.firstDay) : date(month, this.secondDay);
+                  }
+              }" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+            <label class="font-semibold text-slate-700">Cutoff
+                <select name="cutoff_type" x-model="cutoffType" x-on:change="fillDates()" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    <option value="">Custom dates</option>
+                    <option value="first">1st cutoff</option>
+                    <option value="second">2nd cutoff</option>
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Month
+                <select name="cutoff_month" x-model="cutoffMonth" x-on:change="fillDates()" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    @foreach (range(1, 12) as $month)
+                        <option value="{{ $month }}">{{ \Carbon\CarbonImmutable::create(2000, $month, 1)->format('F') }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Year
+                <input type="number" name="cutoff_year" x-model="cutoffYear" x-on:change="fillDates()" min="2000" max="2100" class="mt-1 block w-24 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
             <label class="font-semibold text-slate-700">Start Date
-                <input type="date" name="start_date" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="start_date" x-ref="startDate" x-on:change="cutoffType = ''" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <label class="font-semibold text-slate-700">End Date
-                <input type="date" name="end_date" value="{{ $filters['end_date'] }}" min="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="end_date" x-ref="endDate" x-on:change="cutoffType = ''" value="{{ $filters['end_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <label class="font-semibold text-slate-700">Finding
                 <select name="finding_type" x-model="findingType" x-on:change="$refs.frequency.value = ''" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
@@ -36,7 +70,31 @@
             @endif
             <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Filter report</button>
             <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Last 30 days</a>
+            <button type="button" x-on:click="settingsOpen = !settingsOpen" aria-label="Set cutoff days" x-bind:aria-expanded="settingsOpen.toString()" class="rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5 13.5 5l2-.5 1 2 2 .5v2l1.5 1.5-1 2 1 2L18.5 16v2l-2 .5-1 2-2-.5L12 21.5 10.5 20l-2 .5-1-2-2-.5v-2L4 14.5l1-2-1-2L5.5 9V7l2-.5 1-2 2 .5L12 3.5Z"/><circle cx="12" cy="12.5" r="3"/></svg>
+            </button>
+            @if ($errors->has('cutoff_type') || $errors->has('cutoff_month') || $errors->has('cutoff_year') || $errors->has('start_date') || $errors->has('end_date'))
+                <p class="w-full text-xs font-semibold text-red-600">Choose a valid cutoff period and date range that ends before today.</p>
+            @endif
         </form>
+        <form method="POST" action="{{ route('hr.compliance-report.cutoff-settings.update') }}" x-show="settingsOpen" x-cloak class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+            @csrf
+            @method('PUT')
+            <div class="w-full"><h2 class="font-bold text-slate-900">Cutoff days</h2><p class="text-xs text-slate-500">The 1st period starts after the previous month's 2nd cutoff. The 2nd period starts after the 1st cutoff.</p></div>
+            <label class="font-semibold text-slate-700">1st cutoff ends on
+                <input type="number" name="first_cutoff_day" value="{{ old('first_cutoff_day', $cutoffSettings['first_cutoff_day']) }}" min="1" max="27" required class="mt-1 block w-28 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <label class="font-semibold text-slate-700">2nd cutoff ends on
+                <input type="number" name="second_cutoff_day" value="{{ old('second_cutoff_day', $cutoffSettings['second_cutoff_day']) }}" min="2" max="28" required class="mt-1 block w-28 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Save cutoff days</button>
+            @if ($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day'))
+                <p class="w-full text-xs font-semibold text-red-600">Enter days from 1 to 28, with the 2nd cutoff after the 1st.</p>
+            @endif
+        </form>
+        @if (session('status'))
+            <p class="text-sm font-semibold text-green-700">{{ session('status') }}</p>
+        @endif
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">

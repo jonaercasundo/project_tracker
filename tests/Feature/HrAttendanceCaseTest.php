@@ -4,6 +4,7 @@ use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -20,7 +21,8 @@ beforeEach(function () {
         '2026_12_15_091346_create_hr_employees_table',
         '2026_12_15_095228_add_additional_positions_to_hr_employees_table',
         '2026_12_16_053125_add_work_schedule_to_hr_employees_table',
-        '2026_12_16_055313_create_hr_attendance_policy_tables'] as $migration) {
+        '2026_12_16_055313_create_hr_attendance_policy_tables',
+        '2026_12_16_082201_create_hr_compliance_cutoff_settings_table'] as $migration) {
         (require database_path("migrations/$migration.php"))->up();
     }
 });
@@ -189,6 +191,7 @@ it('restricts attendance cases to MMC HR users', function (string $role, string 
     $this->signInMI($this->miUser($role, $company));
 
     $this->get(route('hr.compliance-report.index'))->assertForbidden();
+    $this->put(route('hr.compliance-report.cutoff-settings.update'), ['first_cutoff_day' => 5, 'second_cutoff_day' => 20])->assertForbidden();
     $this->get(route('hr.cases.index'))->assertForbidden();
     $this->post(route('hr.cases.evaluate'), ['through' => '2026-12-14'])->assertForbidden();
     $this->post(route('hr.cases.policies.save'), [])->assertForbidden();
@@ -243,6 +246,47 @@ it('shows employees and possible AWOL findings with case actions in the modal da
     $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-15', 'end_date' => '2026-12-14']))
         ->assertSessionHasErrors('end_date');
     $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
+});
+
+it('fills report dates from the selected cutoff month and year', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 12:00:00', 'Asia/Manila'));
+    $this->signInMI($this->miUser('HR', 'MMC'));
+
+    $first = $this->get(route('hr.compliance-report.index', [
+        'cutoff_type' => 'first', 'cutoff_month' => 12, 'cutoff_year' => 2026,
+    ]))->assertOk()->assertSee('Set cutoff days');
+    expect($first->viewData('filters')['start_date'])->toBe('2026-11-21');
+    expect($first->viewData('filters')['end_date'])->toBe('2026-12-05');
+    $second = $this->get(route('hr.compliance-report.index', [
+        'cutoff_type' => 'second', 'cutoff_month' => 11, 'cutoff_year' => 2026,
+    ]))->assertOk();
+    expect($second->viewData('filters')['start_date'])->toBe('2026-11-06');
+    expect($second->viewData('filters')['end_date'])->toBe('2026-11-20');
+    $this->get(route('hr.compliance-report.index', [
+        'cutoff_type' => 'second', 'cutoff_month' => 12, 'cutoff_year' => 2026,
+    ]))->assertSessionHasErrors('end_date');
+});
+
+it('saves shared cutoff days and uses them for subsequent report periods', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+
+    $this->put(route('hr.compliance-report.cutoff-settings.update'), [
+        'first_cutoff_day' => 7, 'second_cutoff_day' => 22,
+    ])->assertRedirect(route('hr.compliance-report.index'));
+    $this->assertDatabaseHas('hr_compliance_cutoff_settings', [
+        'id' => 1, 'first_cutoff_day' => 7, 'second_cutoff_day' => 22,
+    ]);
+    $response = $this->get(route('hr.compliance-report.index', [
+        'cutoff_type' => 'first', 'cutoff_month' => 12, 'cutoff_year' => 2026,
+    ]))->assertOk();
+    expect($response->viewData('filters')['start_date'])->toBe('2026-11-23');
+    expect($response->viewData('filters')['end_date'])->toBe('2026-12-07');
+    $this->put(route('hr.compliance-report.cutoff-settings.update'), [
+        'first_cutoff_day' => 23, 'second_cutoff_day' => 22,
+    ])->assertSessionHasErrors('second_cutoff_day');
+    $this->assertDatabaseHas('hr_compliance_cutoff_settings', [
+        'id' => 1, 'first_cutoff_day' => 7, 'second_cutoff_day' => 22,
+    ]);
 });
 
 it('filters employees by an exact finding frequency across all report pages', function () {

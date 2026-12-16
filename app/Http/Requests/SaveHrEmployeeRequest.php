@@ -28,12 +28,42 @@ class SaveHrEmployeeRequest extends FormRequest
             'bio_id' => ['bail', 'nullable', 'string', 'regex:/^[0-9]{1,24}$/D', Rule::unique(HrEmployee::class)->ignore($employee)],
             'full_name' => ['required', 'string', 'max:150'],
             'department' => ['nullable', 'string', 'max:100'],
-            'position' => ['nullable', 'string', 'max:100'],
+            'position' => ['exclude_with:positions', 'nullable', 'string', 'max:100'],
+            'positions' => ['sometimes', 'array', 'list', 'max:30'],
+            'positions.*' => ['bail', 'required', 'string', 'max:100', 'distinct:ignore_case'],
             'hire_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:1900-01-01'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'status' => ['required', 'string', Rule::in(HrEmployee::STATUSES)],
+            'scheduled_start_time' => ['nullable', 'required_with:scheduled_end_time', 'date_format:H:i'],
+            'scheduled_end_time' => ['nullable', 'required_with:scheduled_start_time', 'date_format:H:i'],
+            'scheduled_workdays' => ['required', 'array', 'list', 'min:1', 'max:7'],
+            'scheduled_workdays.*' => ['required', 'string', 'distinct', Rule::in(HrEmployee::WORKDAYS)],
         ];
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (! $this->has('scheduled_workdays')) {
+            $this->merge(['scheduled_workdays' => []]);
+        }
+
+        if ($this->boolean('positions_present') && ! $this->has('positions')) {
+            $this->merge(['positions' => []]);
+        }
+    }
+
+    /** @return array<string, mixed> */
+    public function employeeData(): array
+    {
+        $data = $this->validated();
+        if (isset($data['positions'])) {
+            $data['position'] = $data['positions'][0] ?? null;
+            $data['additional_positions'] = array_slice($data['positions'], 1) ?: null;
+            unset($data['positions']);
+        }
+
+        return $data;
     }
 
     /** @return list<callable> */
@@ -61,6 +91,8 @@ class SaveHrEmployeeRequest extends FormRequest
             'employee_number.regex' => 'Enter the number only, including any leading zeros.',
             'bio_id.unique' => 'This bio_ID already belongs to another employee.',
             'bio_id.regex' => 'Enter the digits shown on the terminal.',
+            'scheduled_workdays.required' => 'Select at least one scheduled workday.',
+            'scheduled_workdays.min' => 'Select at least one scheduled workday.',
         ];
     }
 }

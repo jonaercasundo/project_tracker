@@ -8,7 +8,7 @@
         </div>
         <form action="{{ $employee->exists ? route('hr.employees.update', $employee) : route('hr.employees.store') }}" method="POST"
               class="rounded-2xl border border-slate-200 bg-white shadow-sm"
-              x-data="{ bio: @js(old('bio_id', $employee->bio_id) ?? ''), prefixes: @js($prefixes) }">
+              x-data="{ department: @js(old('department', $employee->department) ?? ''), bio: @js(old('bio_id', $employee->bio_id) ?? ''), prefixes: @js($prefixes) }">
             @csrf
             @if ($employee->exists)
                 @method('PUT')
@@ -54,9 +54,8 @@
             <section class="space-y-4 border-t border-slate-100 p-6">
                 <h2 class="font-bold text-slate-900">Work and contact <span class="text-xs font-normal text-slate-500">(optional)</span></h2>
                 <div class="grid gap-4 text-sm font-semibold text-slate-700 sm:grid-cols-2">
-                    @foreach (['department' => 'Department', 'position' => 'Position'] as $name => $label)
-                        @include('hr.employees.work-dropdown', ['options' => $suggestions[$name]])
-                    @endforeach
+                    @include('hr.employees.work-dropdown', ['name' => 'department', 'label' => 'Department', 'options' => $suggestions['department']])
+                    @include('hr.employees.positions')
                     @foreach ([
                         ['email', 'Work email', 'email', 255], ['phone', 'Phone', 'tel', 40],
                     ] as [$name, $label, $type, $limit])
@@ -69,6 +68,7 @@
                     </label>
                 </div>
             </section>
+            @include('hr.employees.schedule')
             <div class="flex items-center justify-end gap-4 rounded-b-2xl border-t border-slate-100 bg-slate-50 px-6 py-4">
                 <a href="{{ $back }}" class="text-sm font-bold text-slate-600">Cancel</a>
                 <button class="rounded-xl bg-blue-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800">{{ $employee->exists ? 'Save changes' : 'Create employee' }}</button>

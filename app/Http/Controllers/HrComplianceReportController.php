@@ -103,9 +103,13 @@ class HrComplianceReportController extends Controller
         return Pdf::loadView('hr.cases.nte-pdf', [
             'employee' => $employee,
             'findings' => $findings,
+            'findingType' => $data['finding_type'],
             'findingLabel' => HrAttendancePolicy::TYPES[$data['finding_type']],
             'responseDays' => $responseDays,
             'generatedOn' => now('Asia/Manila'),
-        ])->setPaper('a4', 'portrait')->download('Draft-NTE-'.$employee->id.'-'.$data['finding_type'].'.pdf');
+            'referenceNumber' => 'HRDNTE_'.now('Asia/Manila')->format('mdY').'_'.str_pad((string) $employee->id, 3, '0', STR_PAD_LEFT),
+        ])->setOption('fontDir', storage_path('framework/cache'))
+            ->setOption('fontCache', storage_path('framework/cache'))
+            ->setPaper('a4', 'portrait')->download('Draft-NTE-'.$employee->id.'-'.$data['finding_type'].'.pdf');
     }
 }

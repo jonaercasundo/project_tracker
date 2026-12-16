@@ -359,19 +359,22 @@ it('counts late and undertime punches beyond grace while excluding approved leav
 it('downloads a draft NTE PDF for the selected finding dates', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
     $employee = HrEmployee::factory()->create(['bio_id' => '200109', 'hire_date' => '2026-12-01',
-        'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
-    DB::table('mmc_attendance_punches')->insert([
-        ['employee_id' => '200109', 'punched_at' => '2026-12-14 08:20:00', 'punch_code' => 0],
-        ['employee_id' => '200109', 'punched_at' => '2026-12-14 17:05:00', 'punch_code' => 1],
-    ]);
+        'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    foreach (['07', '08', '09', '10', '11'] as $day) {
+        DB::table('mmc_attendance_punches')->insert([
+            ['employee_id' => '200109', 'punched_at' => "2026-12-$day 08:20:00", 'punch_code' => 0],
+            ['employee_id' => '200109', 'punched_at' => "2026-12-$day 17:05:00", 'punch_code' => 1],
+        ]);
+    }
 
     $url = route('hr.compliance-report.nte', ['employee' => $employee,
-        'finding_type' => 'tardiness', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']);
+        'finding_type' => 'tardiness', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']);
     $response = $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
     expect($response->getContent())->toStartWith('%PDF');
     $this->assertDatabaseCount('hr_attendance_cases', 0);
     $this->get(route('hr.compliance-report.nte', ['employee' => $employee,
-        'finding_type' => 'undertime', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']))->assertNotFound();
+        'finding_type' => 'undertime', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']))->assertNotFound();
 });
 
 it('uses earlier scheduled absences for a possible AWOL review within a filtered period', function () {

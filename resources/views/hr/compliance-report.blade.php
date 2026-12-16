@@ -175,7 +175,10 @@
                                     <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="finding.date"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
-                                    <td class="min-w-64 px-4 py-3"><span class="block font-semibold" x-text="selectedType"></span><span x-text="finding.reason"></span><span class="mt-1 block text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must review before any notice.'"></span><a :href="finding.action_url" class="mt-1 inline-block text-xs font-bold text-blue-700 hover:underline" x-text="finding.action"></a></td>
+                                    <td class="min-w-64 px-4 py-3">
+                                        <span class="block font-semibold" x-text="selectedType"></span>
+                                        <span x-text="finding.reason"></span>
+                                    </td>
                                 </tr>
                             </template>
                         </tbody>

@@ -59,9 +59,9 @@
             </label>
             <label class="font-semibold text-slate-700">Frequency
                 <select name="frequency" x-ref="frequency" x-bind:disabled="!findingType" x-bind:required="!!findingType" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal disabled:bg-slate-100 disabled:text-slate-400">
-                    <option value="">Select count</option>
+                    <option value="">Select minimum</option>
                     @for ($count = 1; $count <= 367; $count++)
-                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }}</option>
+                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }} or more</option>
                     @endfor
                 </select>
             </label>

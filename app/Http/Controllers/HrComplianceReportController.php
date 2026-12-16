@@ -54,7 +54,7 @@ class HrComplianceReportController extends Controller
             HrEmployee::query()->chunkById(100, function (Collection $employeeChunk) use ($builder, $start, $end, $filters, &$matchingEmployeeIds): void {
                 $findings = $builder->build($employeeChunk, $start, $end);
                 foreach ($employeeChunk as $employee) {
-                    if (count($findings[$employee->id][$filters['finding_type']]) === (int) $filters['frequency']) {
+                    if (count($findings[$employee->id][$filters['finding_type']]) >= (int) $filters['frequency']) {
                         $matchingEmployeeIds[] = $employee->id;
                     }
                 }

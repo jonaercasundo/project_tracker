@@ -105,6 +105,10 @@
                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
                 Time and attendance
             </a>
+            <a href="{{ route('hr.compliance-report.index') }}" @if(request()->routeIs('hr.compliance-report.*')) aria-current="page" @endif class="flex items-center gap-3 rounded-xl px-4 py-2.5 text-xs font-bold {{ request()->routeIs('hr.compliance-report.*') ? 'bg-blue-50 text-blue-600' : 'text-slate-500 hover:bg-slate-50' }}">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 7h8m-8 4h8m-8 4h5M5 3h14v18H5z"/></svg>
+                Compliance report
+            </a>
             <a href="{{ route('hr.biometric.index') }}"
                @if(request()->routeIs('hr.biometric.*')) aria-current="page" @endif
                class="group flex items-center gap-3 px-4 py-2.5 rounded-xl text-xs font-bold transition-all duration-150 relative overflow-hidden {{ request()->routeIs('hr.biometric.*') ? 'bg-blue-50/80 text-blue-600' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50' }}">

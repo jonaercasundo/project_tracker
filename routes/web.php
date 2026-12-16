@@ -31,6 +31,7 @@ use App\Http\Controllers\DuplicateDrCleanupController;
 use App\Http\Controllers\EntryController;
 use App\Http\Controllers\Finance_Item;
 use App\Http\Controllers\HrAttendanceCaseController;
+use App\Http\Controllers\HrComplianceReportController;
 use App\Http\Controllers\HrEmployeeController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\ItemController;
@@ -569,6 +570,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         });
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::get('/hr/compliance-report', [HrComplianceReportController::class, 'index'])->name('hr.compliance-report.index');
         Route::prefix('hr/attendance-cases')->name('hr.cases.')->group(function (): void {
             Route::get('/', [HrAttendanceCaseController::class, 'index'])->name('index');
             Route::post('/policies', [HrAttendanceCaseController::class, 'savePolicy'])->name('policies.save');

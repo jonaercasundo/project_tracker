@@ -187,6 +187,7 @@ it('requires HR review, delivery and response before a final decision', function
 it('restricts attendance cases to MMC HR users', function (string $role, string $company) {
     $this->signInMI($this->miUser($role, $company));
 
+    $this->get(route('hr.compliance-report.index'))->assertForbidden();
     $this->get(route('hr.cases.index'))->assertForbidden();
     $this->post(route('hr.cases.evaluate'), ['through' => '2026-12-14'])->assertForbidden();
     $this->post(route('hr.cases.policies.save'), [])->assertForbidden();
@@ -201,6 +202,31 @@ it('lets MMC HR configure a rule and view the case workspace', function () {
 
     $this->get(route('hr.cases.index'))->assertOk()->assertSee('Missed punch')->assertSee('Approved leave');
     expect(HrAttendancePolicy::query()->where('rule_type', 'missed_punch')->sole()->enabled)->toBeTrue();
+});
+
+it('shows the latest actionable attendance cases with the reason and next HR step', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['full_name' => 'Case Review Staff']);
+    $policy = HrAttendancePolicy::query()->create(['rule_type' => 'possible_awol', 'enabled' => true,
+        'threshold_minutes' => 0, 'threshold_occurrences' => 1, 'review_period_days' => 1,
+        'escalation_level' => 1, 'response_deadline_days' => 5]);
+    $open = HrAttendanceCase::query()->create(['hr_employee_id' => $employee->id,
+        'hr_attendance_policy_id' => $policy->id, 'incident_on' => '2026-12-14',
+        'status' => 'draft', 'supporting_records' => [['date' => '2026-12-14', 'punches' => []]],
+        'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Draft for review']);
+    HrAttendanceCase::query()->create(['hr_employee_id' => $employee->id,
+        'hr_attendance_policy_id' => $policy->id, 'incident_on' => '2026-12-07',
+        'status' => 'decided', 'supporting_records' => [['date' => '2026-12-07', 'punches' => []]],
+        'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Older decided case']);
+
+    $response = $this->get(route('hr.compliance-report.index'));
+
+    $response->assertOk()->assertSee('Compliance report')->assertSee('Case Review Staff')
+        ->assertSee('Possible AWOL review')->assertSee('This is a possible AWOL review only')
+        ->assertSee('Review evidence and approve or dismiss the draft')
+        ->assertSee(route('hr.cases.show', $open), false)
+        ->assertDontSee('Older decided case');
+    $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
 });
 
 it('retries the policy migration without replacing tables from a partial run', function () {

@@ -7,13 +7,33 @@
             <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, and the selected dates.</p>
         </div>
 
-        <form method="GET" action="{{ route('hr.compliance-report.index') }}" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+        <form method="GET" action="{{ route('hr.compliance-report.index') }}" x-data="{ findingType: @js($filters['finding_type']) }" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
             <label class="font-semibold text-slate-700">Start Date
                 <input type="date" name="start_date" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <label class="font-semibold text-slate-700">End Date
                 <input type="date" name="end_date" value="{{ $filters['end_date'] }}" min="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
+            <label class="font-semibold text-slate-700">Finding
+                <select name="finding_type" x-model="findingType" x-on:change="$refs.frequency.value = ''" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    <option value="">All findings</option>
+                    <option value="tardiness" @selected($filters['finding_type'] === 'tardiness')>Late</option>
+                    <option value="absence" @selected($filters['finding_type'] === 'absence')>Absent</option>
+                    <option value="undertime" @selected($filters['finding_type'] === 'undertime')>Undertime</option>
+                    <option value="possible_awol" @selected($filters['finding_type'] === 'possible_awol')>Possible AWOL</option>
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Frequency
+                <select name="frequency" x-ref="frequency" x-bind:disabled="!findingType" x-bind:required="!!findingType" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal disabled:bg-slate-100 disabled:text-slate-400">
+                    <option value="">Select count</option>
+                    @for ($count = 1; $count <= 367; $count++)
+                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }}</option>
+                    @endfor
+                </select>
+            </label>
+            @if ($errors->has('finding_type') || $errors->has('frequency'))
+                <p class="w-full text-xs font-semibold text-red-600">Select a finding and frequency to filter the report.</p>
+            @endif
             <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Filter report</button>
             <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Last 30 days</a>
         </form>

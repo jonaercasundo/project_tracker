@@ -245,6 +245,37 @@ it('shows employees and possible AWOL findings with case actions in the modal da
     $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
 });
 
+it('filters employees by an exact finding frequency across all report pages', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    HrEmployee::factory()->count(26)->create(['bio_id' => null]);
+    $lateEmployee = HrEmployee::factory()->create(['full_name' => 'Late Four Staff', 'bio_id' => '200101',
+        'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    $absentEmployee = HrEmployee::factory()->create(['full_name' => 'Absent Four Staff', 'bio_id' => '200102',
+        'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday']]);
+    foreach (['07', '08', '09', '10'] as $day) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200101',
+            'punched_at' => "2026-12-$day 08:15:00", 'punch_code' => 0]);
+    }
+
+    $dates = ['start_date' => '2026-12-07', 'end_date' => '2026-12-10'];
+    $lateResponse = $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'tardiness', 'frequency' => 4]))->assertOk();
+    expect($lateResponse->viewData('employees')->pluck('id')->all())->toBe([$lateEmployee->id]);
+    expect($lateResponse->viewData('findings')[$lateEmployee->id]['tardiness'])->toHaveCount(4);
+    $absentResponse = $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'absence', 'frequency' => 4]))->assertOk();
+    expect($absentResponse->viewData('employees')->pluck('id')->all())->toBe([$absentEmployee->id]);
+    $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'tardiness', 'frequency' => 3]))
+        ->assertOk()->assertSee('No employees found.');
+});
+
+it('requires a finding and a positive frequency together', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+
+    $this->get(route('hr.compliance-report.index', ['finding_type' => 'tardiness']))->assertSessionHasErrors('frequency');
+    $this->get(route('hr.compliance-report.index', ['frequency' => 4]))->assertSessionHasErrors('finding_type');
+    $this->get(route('hr.compliance-report.index', ['finding_type' => 'absence', 'frequency' => 0]))->assertSessionHasErrors('frequency');
+});
+
 it('counts late and undertime punches beyond grace while excluding approved leave', function () {
     $user = $this->miUser('HR', 'MMC');
     $this->signInMI($user);

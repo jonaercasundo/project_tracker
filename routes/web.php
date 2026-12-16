@@ -571,6 +571,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
         Route::get('/hr/compliance-report', [HrComplianceReportController::class, 'index'])->name('hr.compliance-report.index');
+        Route::put('/hr/compliance-report/cutoff-settings', [HrComplianceReportController::class, 'updateCutoffSettings'])->name('hr.compliance-report.cutoff-settings.update');
         Route::prefix('hr/attendance-cases')->name('hr.cases.')->group(function (): void {
             Route::get('/', [HrAttendanceCaseController::class, 'index'])->name('index');
             Route::post('/policies', [HrAttendanceCaseController::class, 'savePolicy'])->name('policies.save');

@@ -18,9 +18,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class HrAttendanceCaseController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filters = $request->validate(['evaluate_date' => ['nullable', 'date_format:Y-m-d', 'before:today']]);
+
         return view('hr.cases.index', [
+            'evaluationDate' => $filters['evaluate_date'] ?? now('Asia/Manila')->subDay()->toDateString(),
             'policies' => HrAttendancePolicy::query()->orderBy('id')->get()->keyBy('rule_type'),
             'cases' => HrAttendanceCase::query()->with(['employee', 'policy'])->latest('id')->paginate(25),
             'employees' => HrEmployee::query()->where('status', 'active')->orderBy('full_name')->get(['id', 'full_name', 'company', 'employee_number']),

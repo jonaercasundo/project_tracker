@@ -39,7 +39,7 @@
                 <h2 class="font-bold text-slate-900">Evaluate attendance</h2>
                 <p class="mt-1 text-sm text-slate-600">Checks the selected completed day and its policy review period using schedules, approved leave, and saved punches. Drafts require HR review.</p>
                 <form method="POST" action="{{ route('hr.cases.evaluate') }}" class="mt-4 flex flex-wrap items-end gap-3 text-sm">@csrf
-                    <label>Evaluation date <input type="date" name="through" max="{{ now('Asia/Manila')->subDay()->toDateString() }}" value="{{ now('Asia/Manila')->subDay()->toDateString() }}" required class="mt-1 block rounded-lg border-slate-200 text-sm"></label>
+                    <label>Evaluation date <input type="date" name="through" max="{{ now('Asia/Manila')->subDay()->toDateString() }}" value="{{ $evaluationDate }}" required class="mt-1 block rounded-lg border-slate-200 text-sm"></label>
                     <button class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white">Create draft cases</button>
                 </form>
             </section>

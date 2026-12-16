@@ -1,61 +1,103 @@
 <x-project_app-layout>
-    <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
+         x-data="{ selected: [], selectedType: '', employeeName: '' }">
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
-            <p class="mt-1 text-sm text-slate-600">Attendance cases waiting for HR action. Findings are prompts to review the records, not final decisions.</p>
+            <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, and the selected dates.</p>
         </div>
 
         <form method="GET" action="{{ route('hr.compliance-report.index') }}" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
             <label class="font-semibold text-slate-700">Start Date
-                <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="start_date" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <label class="font-semibold text-slate-700">End Date
-                <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" min="{{ $filters['start_date'] ?? '' }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="end_date" value="{{ $filters['end_date'] }}" min="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Filter report</button>
-            <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Clear dates</a>
+            <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Last 30 days</a>
         </form>
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">
-                <h2 class="font-bold text-slate-900">Needs action</h2>
-                <p class="text-xs text-slate-500">{{ number_format($cases->total()) }} open cases · Most recently updated first</p>
+                <h2 class="font-bold text-slate-900">Employee attendance</h2>
+                <p class="text-xs text-slate-500">{{ number_format($employees->total()) }} employees · Select an icon to see dates, times, and HR actions.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-left text-sm text-slate-700">
                     <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         <tr>
                             <th scope="col" class="whitespace-nowrap px-5 py-3">Employee</th>
-                            <th scope="col" class="whitespace-nowrap px-5 py-3">Incident</th>
-                            <th scope="col" class="whitespace-nowrap px-5 py-3">Finding</th>
-                            <th scope="col" class="min-w-64 px-5 py-3">Why it needs review</th>
-                            <th scope="col" class="whitespace-nowrap px-5 py-3">Latest status</th>
-                            <th scope="col" class="min-w-44 px-5 py-3">Next HR action</th>
-                            <th scope="col" class="whitespace-nowrap px-5 py-3">Updated</th>
-                            <th scope="col" class="px-5 py-3"><span class="sr-only">Open case</span></th>
+                            <th scope="col" class="whitespace-nowrap px-5 py-3">Late</th>
+                            <th scope="col" class="whitespace-nowrap px-5 py-3">Absent</th>
+                            <th scope="col" class="whitespace-nowrap px-5 py-3">Undertime</th>
+                            <th scope="col" class="whitespace-nowrap px-5 py-3">Possible AWOL</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
-                        @forelse ($cases as $row)
-                            @php($case = $row['case'])
+                        @forelse ($employees as $employee)
                             <tr>
-                                <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">{{ $case->employee->full_name }}<span class="block text-xs font-normal text-slate-500">{{ $case->employee->employeeId() }}</span></td>
-                                <td class="whitespace-nowrap px-5 py-4">{{ $case->incident_on->format('M j, Y') }}</td>
-                                <td class="whitespace-nowrap px-5 py-4">{{ \App\Models\HrAttendancePolicy::TYPES[$case->policy->rule_type] }}</td>
-                                <td class="px-5 py-4 leading-5">{{ $row['reason'] }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 font-semibold">{{ str_replace('_', ' ', ucfirst($case->status)) }}</td>
-                                <td class="px-5 py-4 leading-5">{{ $row['nextAction'] }}</td>
-                                <td class="whitespace-nowrap px-5 py-4 text-xs text-slate-500">{{ $case->updated_at->format('M j, Y g:i A') }}</td>
-                                <td class="px-5 py-4"><a href="{{ route('hr.cases.show', $case) }}" class="whitespace-nowrap font-bold text-blue-700 hover:text-blue-900">Review case →</a></td>
+                                <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">
+                                    <a href="{{ route('hr.employees.show', $employee) }}" class="hover:text-blue-700">{{ $employee->full_name }}</a>
+                                    <span class="block text-xs font-normal text-slate-500">{{ $employee->employeeId() }}{{ $employee->bio_id ? '' : ' · No biometric ID' }}</span>
+                                </td>
+                                @foreach ([
+                                    ['tardiness', 'Late', 'bg-amber-50 text-amber-700 ring-amber-200 hover:bg-amber-100'],
+                                    ['absence', 'Absent', 'bg-orange-100 text-orange-800 ring-orange-200 hover:bg-orange-200'],
+                                    ['undertime', 'Undertime', 'bg-orange-50 text-orange-600 ring-orange-100 hover:bg-orange-100'],
+                                    ['possible_awol', 'Possible AWOL review', 'bg-rose-50 text-rose-700 ring-rose-200 hover:bg-rose-100'],
+                                ] as [$type, $label, $colors])
+                                    <td class="px-5 py-4">
+                                        <button type="button" aria-label="{{ $label }}: {{ count($findings[$employee->id][$type]) }} findings for {{ $employee->full_name }}"
+                                                x-on:click="selected = @js($findings[$employee->id][$type]); selectedType = @js($label); employeeName = @js($employee->full_name); $refs.findingDialog.showModal()"
+                                                class="inline-flex min-w-16 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold ring-1 {{ $colors }}">
+                                            @switch($type)
+                                                @case('tardiness')
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>
+                                                    @break
+                                                @case('absence')
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 4 8 5m0-5-8 5"/></svg>
+                                                    @break
+                                                @case('undertime')
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l-3 3m8 0h4"/></svg>
+                                                    @break
+                                                @default
+                                                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 20 6v5c0 5-3 8-8 10-5-2-8-5-8-10V6l8-3Z"/><path d="M12 8v5m0 3h.01"/></svg>
+                                            @endswitch
+                                            {{ count($findings[$employee->id][$type]) }}
+                                        </button>
+                                    </td>
+                                @endforeach
                             </tr>
                         @empty
-                            <tr><td colspan="8" class="px-5 py-10 text-center text-slate-500">No attendance cases currently need HR action.</td></tr>
+                            <tr><td colspan="5" class="px-5 py-10 text-center text-slate-500">No employees found.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
-            @if ($cases->hasPages()) <div class="border-t border-slate-100 p-5">{{ $cases->links() }}</div> @endif
+            @if ($employees->hasPages()) <div class="border-t border-slate-100 p-5">{{ $employees->links() }}</div> @endif
         </section>
+
+        <dialog x-ref="findingDialog" x-on:click="if ($event.target === $el) $el.close()" x-on:close="selected = []"
+                class="w-[min(96vw,44rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
+            <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
+                <div><h2 class="text-lg font-extrabold text-slate-900" x-text="employeeName + ' · ' + selectedType"></h2><p class="mt-1 text-xs text-slate-500" x-text="selected.length + ' findings in the selected dates'"></p></div>
+                <button type="button" x-on:click="$refs.findingDialog.close()" aria-label="Close findings" class="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">×</button>
+            </div>
+            <div class="max-h-[65vh] space-y-3 overflow-y-auto px-6 py-5">
+                <template x-if="selected.length === 0"><p class="text-sm text-slate-500">No findings for this employee and category in the selected dates.</p></template>
+                <template x-for="finding in selected" :key="finding.date">
+                    <article class="rounded-xl border border-slate-200 p-4">
+                        <div class="flex flex-wrap justify-between gap-2"><p class="font-bold text-slate-900" x-text="finding.date"></p><p class="text-sm font-semibold text-slate-600" x-text="finding.time"></p></div>
+                        <p class="mt-2 text-sm leading-5 text-slate-700" x-text="finding.reason"></p>
+                        <p class="mt-2 text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must evaluate and review before any notice.'"></p>
+                        <a :href="finding.action_url" class="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">
+                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 10h18c0-2-3-3-3-10Zm-8 13h4"/></svg>
+                            <span x-text="finding.action"></span>
+                        </a>
+                    </article>
+                </template>
+            </div>
+        </dialog>
     </div>
 </x-project_app-layout>

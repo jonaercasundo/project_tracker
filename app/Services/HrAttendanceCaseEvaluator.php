@@ -79,6 +79,8 @@ class HrAttendanceCaseEvaluator
             }
             foreach ($policies as $policy) {
                 $incidents = $findings[$policy->rule_type] ?? [];
+                $minimumMinutes = in_array($policy->rule_type, ['tardiness', 'undertime'], true)
+                    ? $policy->threshold_minutes + 1 : 0;
                 foreach ($incidents as $day => $record) {
                     if ($day !== $through->toDateString()) {
                         continue;
@@ -93,8 +95,8 @@ class HrAttendanceCaseEvaluator
                     }
                     $windowStart = CarbonImmutable::parse($day)->subDays($policy->review_period_days - 1)->toDateString();
                     $support = array_filter($incidents, fn (array $finding, string $date): bool => $date >= $windowStart && $date <= $day
-                        && ($finding['minutes'] ?? 0) >= $policy->threshold_minutes, ARRAY_FILTER_USE_BOTH);
-                    if (count($support) < $policy->threshold_occurrences || ($record['minutes'] ?? 0) < $policy->threshold_minutes) {
+                        && ($finding['minutes'] ?? 0) >= $minimumMinutes, ARRAY_FILTER_USE_BOTH);
+                    if (count($support) < $policy->threshold_occurrences || ($record['minutes'] ?? 0) < $minimumMinutes) {
                         continue;
                     }
                     $newCase = DB::transaction(function () use ($employee, $policy, $day, $support): bool {

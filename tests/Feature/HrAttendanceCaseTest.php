@@ -70,6 +70,21 @@ it('counts tardy occurrences within the configured review period', function () {
     expect($case->incident_on->toDateString())->toBe('2026-12-14');
 });
 
+it('allows the full configured grace period before drafting a tardiness case', function (string $punchTime, int $expectedCases) {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    HrEmployee::factory()->create(['bio_id' => '200089', 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    HrAttendancePolicy::query()->create(['rule_type' => 'tardiness', 'enabled' => true,
+        'threshold_minutes' => 10, 'threshold_occurrences' => 1, 'review_period_days' => 1,
+        'escalation_level' => 1, 'response_deadline_days' => 5]);
+    DB::table('mmc_attendance_punches')->insert(['employee_id' => '200089',
+        'punched_at' => '2026-12-14 '.$punchTime.':00', 'punch_code' => 0]);
+
+    $this->post(route('hr.cases.evaluate'), ['through' => '2026-12-14'])->assertSessionHasNoErrors();
+
+    $this->assertDatabaseCount('hr_attendance_cases', $expectedCases);
+})->with(['at the grace limit' => ['08:10', 0], 'after the grace limit' => ['08:11', 1]]);
+
 it('excludes approved leave from absence and possible AWOL drafts', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
     $employee = HrEmployee::factory()->create(['bio_id' => '200084', 'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday']]);

@@ -14,7 +14,7 @@
         <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 class="font-bold text-slate-900">Work and contact</h2>
             <dl class="mt-5 grid gap-5 sm:grid-cols-2">
-                @foreach (['Company' => $employee->company, 'Hire date' => $employee->hire_date?->format('M j, Y'), 'Department' => $employee->department, 'Position' => $employee->position, 'Work email' => $employee->email, 'Phone' => $employee->phone] as $label => $value)
+                @foreach (['Company' => $employee->company, 'Hire date' => $employee->hire_date?->format('M j, Y'), 'Department' => $employee->department, 'Positions' => implode(', ', $employee->positions()) ?: null, 'Work email' => $employee->email, 'Phone' => $employee->phone] as $label => $value)
                     <div class="min-w-0">
                         <dt class="text-xs font-semibold text-slate-500">{{ $label }}</dt>
                         <dd class="mt-1 break-words text-sm text-slate-900">{{ $value ?? '—' }}</dd>

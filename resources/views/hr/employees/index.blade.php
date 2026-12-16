@@ -50,7 +50,7 @@
                                 <tr class="hover:bg-slate-50">
                                     <td class="px-5 py-4">
                                         <a class="font-bold text-slate-900 hover:text-blue-700" href="{{ route('hr.employees.show', $employee) }}">{{ $employee->full_name }}</a>
-                                        <p class="text-xs text-slate-500">{{ $employee->position }}</p>
+                                        <p class="text-xs text-slate-500">{{ implode(', ', $employee->positions()) }}</p>
                                     </td>
                                     <td class="whitespace-nowrap px-5 py-3">{{ $employee->employeeId() }}</td>
                                     <td class="px-5 py-3">{{ $employee->bio_id ?? 'Not linked' }}</td>

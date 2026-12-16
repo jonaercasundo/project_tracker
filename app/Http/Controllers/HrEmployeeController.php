@@ -29,7 +29,7 @@ class HrEmployeeController extends Controller
         if (filled($filters['q'] ?? null)) {
             $search = $filters['q'];
             $employees->where(function (Builder $query) use ($search): void {
-                foreach (['full_name', 'employee_number', 'bio_id', 'department', 'position'] as $field) {
+                foreach (['full_name', 'employee_number', 'bio_id', 'department', 'position', 'additional_positions'] as $field) {
                     $query->orWhere($field, 'like', '%'.$search.'%');
                 }
                 if (preg_match('/^([a-z]+)\s*-\s*([0-9]+)$/iD', $search, $match)) {
@@ -63,7 +63,7 @@ class HrEmployeeController extends Controller
 
     public function store(SaveHrEmployeeRequest $request): RedirectResponse
     {
-        $employee = HrEmployee::create($request->validated());
+        $employee = HrEmployee::create($request->employeeData());
 
         return to_route('hr.employees.show', $employee)->with('success', 'Employee record created.');
     }
@@ -87,6 +87,9 @@ class HrEmployeeController extends Controller
             'department' => ['Accounting', 'Administration', 'Construction', 'Engineering', 'Finance', 'Human Resources', 'IT', 'Logistics', 'Operations', 'Purchasing', 'Sales', 'Warehouse'],
             'position' => ['Accountant', 'Administrative Assistant', 'Department Head', 'Driver', 'HR Officer', 'Manager', 'Project Engineer', 'Project Manager', 'Sales Executive', 'Staff', 'Supervisor', 'Warehouse Officer'],
         ];
+        $extraTitles = HrEmployee::query()->whereNotNull('additional_positions')->get(['additional_positions'])
+            ->flatMap(fn (HrEmployee $employee): array => $employee->additional_positions);
+        $suggestions['position'] = $extraTitles->concat($suggestions['position']);
         foreach ($suggestions as $field => $defaults) {
             $suggestions[$field] = HrEmployee::query()->whereNotNull($field)->distinct()->pluck($field)
                 ->concat($defaults)->filter(fn (string $value): bool => filled($value))
@@ -96,6 +99,7 @@ class HrEmployeeController extends Controller
 
         return view('hr.employees.form', [
             'suggestions' => $suggestions,
+            'itPositions' => HrEmployee::IT_POSITIONS,
             'employee' => $employee,
             'companies' => HrEmployee::COMPANIES,
             'prefixes' => DB::table('mmc_attendance_prefixes')->pluck('company', 'prefix'),
@@ -104,7 +108,7 @@ class HrEmployeeController extends Controller
 
     public function update(SaveHrEmployeeRequest $request, HrEmployee $employee): RedirectResponse
     {
-        $employee->update($request->validated());
+        $employee->update($request->employeeData());
 
         return to_route('hr.employees.show', $employee)->with('success', 'Employee record updated.');
     }

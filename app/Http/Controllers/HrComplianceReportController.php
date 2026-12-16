@@ -4,16 +4,25 @@ namespace App\Http\Controllers;
 
 use App\Models\HrAttendanceCase;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
 
 class HrComplianceReportController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $filters = $request->validate([
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
+        ]);
+
         $cases = HrAttendanceCase::query()
             ->with(['employee', 'policy'])
             ->whereIn('status', ['draft', 'notice_approved', 'awaiting_response', 'response_received'])
+            ->when($filters['start_date'] ?? null, fn ($query, string $date) => $query->whereDate('incident_on', '>=', $date))
+            ->when($filters['end_date'] ?? null, fn ($query, string $date) => $query->whereDate('incident_on', '<=', $date))
             ->orderByDesc('updated_at')->orderByDesc('id')
             ->paginate(25)
+            ->appends($filters)
             ->through(fn (HrAttendanceCase $case): array => [
                 'case' => $case,
                 'reason' => $this->reason($case),
@@ -25,7 +34,7 @@ class HrComplianceReportController extends Controller
                 },
             ]);
 
-        return view('hr.compliance-report', ['cases' => $cases]);
+        return view('hr.compliance-report', ['cases' => $cases, 'filters' => $filters]);
     }
 
     private function reason(HrAttendanceCase $case): string

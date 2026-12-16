@@ -6,6 +6,17 @@
             <p class="mt-1 text-sm text-slate-600">Attendance cases waiting for HR action. Findings are prompts to review the records, not final decisions.</p>
         </div>
 
+        <form method="GET" action="{{ route('hr.compliance-report.index') }}" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+            <label class="font-semibold text-slate-700">Start Date
+                <input type="date" name="start_date" value="{{ $filters['start_date'] ?? '' }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <label class="font-semibold text-slate-700">End Date
+                <input type="date" name="end_date" value="{{ $filters['end_date'] ?? '' }}" min="{{ $filters['start_date'] ?? '' }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Filter report</button>
+            <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Clear dates</a>
+        </form>
+
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">
                 <h2 class="font-bold text-slate-900">Needs action</h2>

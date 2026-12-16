@@ -1,6 +1,6 @@
 <x-project_app-layout>
     <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
-         x-data="{ selected: [], selectedType: '', employeeName: '', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
+         x-data="{ selected: [], selectedType: '', employeeName: '', nteUrl: '', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
@@ -127,7 +127,7 @@
                                 ] as [$type, $label, $colors])
                                     <td class="px-5 py-4">
                                         <button type="button" aria-label="{{ $label }}: {{ count($findings[$employee->id][$type]) }} findings for {{ $employee->full_name }}"
-                                                x-on:click="selected = @js($findings[$employee->id][$type]); selectedType = @js($label); employeeName = @js($employee->full_name); $refs.findingDialog.showModal()"
+                                                x-on:click="selected = @js($findings[$employee->id][$type]); selectedType = @js($label); employeeName = @js($employee->full_name); nteUrl = @js(route('hr.compliance-report.nte', ['employee' => $employee, 'finding_type' => $type, 'start_date' => $filters['start_date'], 'end_date' => $filters['end_date']])); $refs.findingDialog.showModal()"
                                                 class="inline-flex min-w-16 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold ring-1 {{ $colors }}">
                                             @switch($type)
                                                 @case('tardiness')
@@ -157,24 +157,34 @@
         </section>
 
         <dialog x-ref="findingDialog" x-on:click="if ($event.target === $el) $el.close()" x-on:close="selected = []"
-                class="w-[min(96vw,44rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
+                class="w-[min(96vw,56rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
             <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                 <div><h2 class="text-lg font-extrabold text-slate-900" x-text="employeeName + ' · ' + selectedType"></h2><p class="mt-1 text-xs text-slate-500" x-text="selected.length + ' findings in the selected dates'"></p></div>
                 <button type="button" x-on:click="$refs.findingDialog.close()" aria-label="Close findings" class="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">×</button>
             </div>
-            <div class="max-h-[65vh] space-y-3 overflow-y-auto px-6 py-5">
+            <div class="max-h-[65vh] overflow-y-auto px-6 py-5">
                 <template x-if="selected.length === 0"><p class="text-sm text-slate-500">No findings for this employee and category in the selected dates.</p></template>
-                <template x-for="finding in selected" :key="finding.date">
-                    <article class="rounded-xl border border-slate-200 p-4">
-                        <div class="flex flex-wrap justify-between gap-2"><p class="font-bold text-slate-900" x-text="finding.date"></p><p class="text-sm font-semibold text-slate-600" x-text="finding.time"></p></div>
-                        <p class="mt-2 text-sm leading-5 text-slate-700" x-text="finding.reason"></p>
-                        <p class="mt-2 text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must evaluate and review before any notice.'"></p>
-                        <a :href="finding.action_url" class="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 10h18c0-2-3-3-3-10Zm-8 13h4"/></svg>
-                            <span x-text="finding.action"></span>
-                        </a>
-                    </article>
-                </template>
+                <div x-show="selected.length > 0" class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="min-w-full text-left text-sm text-slate-700">
+                        <thead class="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600">
+                            <tr><th class="whitespace-nowrap px-4 py-3">Date</th><th class="whitespace-nowrap px-4 py-3">Time In</th><th class="whitespace-nowrap px-4 py-3">Time Out</th><th class="px-4 py-3">Finding</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-for="finding in selected" :key="finding.date">
+                                <tr>
+                                    <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="finding.date"></td>
+                                    <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
+                                    <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
+                                    <td class="min-w-64 px-4 py-3"><span class="block font-semibold" x-text="selectedType"></span><span x-text="finding.reason"></span><span class="mt-1 block text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must review before any notice.'"></span><a :href="finding.action_url" class="mt-1 inline-block text-xs font-bold text-blue-700 hover:underline" x-text="finding.action"></a></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div x-show="selected.length > 0" class="border-t border-slate-100 px-6 py-4">
+                <a x-bind:href="nteUrl" class="inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Download draft NTE PDF</a>
+                <p class="mt-2 text-xs text-slate-500">Draft for HR review. This does not approve or deliver a notice.</p>
             </div>
         </dialog>
     </div>

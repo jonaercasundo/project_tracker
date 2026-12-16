@@ -188,9 +188,11 @@ it('requires HR review, delivery and response before a final decision', function
 });
 
 it('restricts attendance cases to MMC HR users', function (string $role, string $company) {
+    $employee = HrEmployee::factory()->create();
     $this->signInMI($this->miUser($role, $company));
 
     $this->get(route('hr.compliance-report.index'))->assertForbidden();
+    $this->get(route('hr.compliance-report.nte', ['employee' => $employee, 'finding_type' => 'tardiness', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']))->assertForbidden();
     $this->put(route('hr.compliance-report.cutoff-settings.update'), ['first_cutoff_day' => 5, 'second_cutoff_day' => 20])->assertForbidden();
     $this->get(route('hr.cases.index'))->assertForbidden();
     $this->post(route('hr.cases.evaluate'), ['through' => '2026-12-14'])->assertForbidden();
@@ -233,7 +235,8 @@ it('shows employees and possible AWOL findings with case actions in the modal da
 
     $response->assertOk()->assertSee('Compliance report')->assertSee('Case Review Staff')
         ->assertSee('Another Staff')->assertSee('Possible AWOL')
-        ->assertSee('x-ref="findingDialog"', false)->assertSee('x-text="finding.time"', false);
+        ->assertSee('x-ref="findingDialog"', false)->assertSee('x-text="finding.time_in', false)
+        ->assertSee('x-text="finding.time_out', false)->assertSee('Download draft NTE PDF');
     $findings = $response->viewData('findings')[$employee->id];
     expect($findings['absence'])->toHaveCount(2);
     expect($findings['possible_awol'])->toHaveCount(2);
@@ -344,9 +347,31 @@ it('counts late and undertime punches beyond grace while excluding approved leav
     expect($findings['undertime'])->toHaveCount(1);
     expect($findings['absence'])->toBeEmpty();
     expect($findings['tardiness'][0]['time'])->toBe('08:11 IN');
+    expect($findings['tardiness'][0]['time_in'])->toBe('08:11');
+    expect($findings['tardiness'][0]['time_out'])->toBe('16:49');
+    expect($findings['undertime'][0]['time_in'])->toBe('08:11');
+    expect($findings['undertime'][0]['time_out'])->toBe('16:49');
     expect($findings['tardiness'][0]['action'])->toBe('No case yet — open case management');
     expect($findings['tardiness'][0]['action_url'])->toBe(route('hr.cases.index', ['evaluate_date' => '2026-12-14']));
     $this->get($findings['tardiness'][0]['action_url'])->assertOk()->assertSee('value="2026-12-14"', false);
+});
+
+it('downloads a draft NTE PDF for the selected finding dates', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['bio_id' => '200109', 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    DB::table('mmc_attendance_punches')->insert([
+        ['employee_id' => '200109', 'punched_at' => '2026-12-14 08:20:00', 'punch_code' => 0],
+        ['employee_id' => '200109', 'punched_at' => '2026-12-14 17:05:00', 'punch_code' => 1],
+    ]);
+
+    $url = route('hr.compliance-report.nte', ['employee' => $employee,
+        'finding_type' => 'tardiness', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']);
+    $response = $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
+    expect($response->getContent())->toStartWith('%PDF');
+    $this->assertDatabaseCount('hr_attendance_cases', 0);
+    $this->get(route('hr.compliance-report.nte', ['employee' => $employee,
+        'finding_type' => 'undertime', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']))->assertNotFound();
 });
 
 it('uses earlier scheduled absences for a possible AWOL review within a filtered period', function () {

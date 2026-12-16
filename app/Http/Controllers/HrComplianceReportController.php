@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
 use App\Services\HrComplianceReportBuilder;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -81,5 +84,28 @@ class HrComplianceReportController extends Controller
         DB::table('hr_compliance_cutoff_settings')->updateOrInsert(['id' => 1], $settings);
 
         return to_route('hr.compliance-report.index')->with('status', 'Cutoff days saved.');
+    }
+
+    public function nte(Request $request, HrEmployee $employee, HrComplianceReportBuilder $builder): Response
+    {
+        $data = $request->validate([
+            'finding_type' => ['required', Rule::in(['tardiness', 'absence', 'undertime', 'possible_awol'])],
+            'start_date' => ['required', 'date_format:Y-m-d', 'before:today'],
+            'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before:today'],
+        ]);
+        $start = CarbonImmutable::parse($data['start_date']);
+        $end = CarbonImmutable::parse($data['end_date']);
+        abort_if($start->diffInDays($end) > 366, 422, 'Choose a date range of 366 days or less.');
+        $findings = $builder->build(collect([$employee]), $start, $end)[$employee->id][$data['finding_type']];
+        abort_if($findings === [], 404);
+        $responseDays = HrAttendancePolicy::query()->where('rule_type', $data['finding_type'])->value('response_deadline_days') ?? 5;
+
+        return Pdf::loadView('hr.cases.nte-pdf', [
+            'employee' => $employee,
+            'findings' => $findings,
+            'findingLabel' => HrAttendancePolicy::TYPES[$data['finding_type']],
+            'responseDays' => $responseDays,
+            'generatedOn' => now('Asia/Manila'),
+        ])->setPaper('a4', 'portrait')->download('Draft-NTE-'.$employee->id.'-'.$data['finding_type'].'.pdf');
     }
 }

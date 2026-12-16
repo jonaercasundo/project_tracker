@@ -59,9 +59,9 @@
             </label>
             <label class="font-semibold text-slate-700">Frequency
                 <select name="frequency" x-ref="frequency" x-bind:disabled="!findingType" x-bind:required="!!findingType" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal disabled:bg-slate-100 disabled:text-slate-400">
-                    <option value="">Select count</option>
+                    <option value="">Select minimum</option>
                     @for ($count = 1; $count <= 367; $count++)
-                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }}</option>
+                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }} or more</option>
                     @endfor
                 </select>
             </label>
@@ -175,7 +175,10 @@
                                     <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="finding.date"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
-                                    <td class="min-w-64 px-4 py-3"><span class="block font-semibold" x-text="selectedType"></span><span x-text="finding.reason"></span><span class="mt-1 block text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must review before any notice.'"></span><a :href="finding.action_url" class="mt-1 inline-block text-xs font-bold text-blue-700 hover:underline" x-text="finding.action"></a></td>
+                                    <td class="min-w-64 px-4 py-3">
+                                        <span class="block font-semibold" x-text="selectedType"></span>
+                                        <span x-text="finding.reason"></span>
+                                    </td>
                                 </tr>
                             </template>
                         </tbody>

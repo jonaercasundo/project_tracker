@@ -292,27 +292,35 @@ it('saves shared cutoff days and uses them for subsequent report periods', funct
     ]);
 });
 
-it('filters employees by an exact finding frequency across all report pages', function () {
+it('filters employees with at least the selected finding frequency across all report pages', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
     HrEmployee::factory()->count(26)->create(['bio_id' => null]);
-    $lateEmployee = HrEmployee::factory()->create(['full_name' => 'Late Four Staff', 'bio_id' => '200101',
+    $lateFourEmployee = HrEmployee::factory()->create(['full_name' => 'Late Four Staff', 'bio_id' => '200101',
         'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
         'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
     $absentEmployee = HrEmployee::factory()->create(['full_name' => 'Absent Four Staff', 'bio_id' => '200102',
         'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday']]);
+    $lateFiveEmployee = HrEmployee::factory()->create(['full_name' => 'Late Five Staff', 'bio_id' => '200103',
+        'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
     foreach (['07', '08', '09', '10'] as $day) {
         DB::table('mmc_attendance_punches')->insert(['employee_id' => '200101',
             'punched_at' => "2026-12-$day 08:15:00", 'punch_code' => 0]);
     }
+    foreach (['07', '08', '09', '10', '11'] as $day) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200103',
+            'punched_at' => "2026-12-$day 08:15:00", 'punch_code' => 0]);
+    }
 
-    $dates = ['start_date' => '2026-12-07', 'end_date' => '2026-12-10'];
+    $dates = ['start_date' => '2026-12-07', 'end_date' => '2026-12-11'];
     $lateResponse = $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'tardiness', 'frequency' => 4]))->assertOk();
-    expect($lateResponse->viewData('employees')->pluck('id')->all())->toBe([$lateEmployee->id]);
-    expect($lateResponse->viewData('findings')[$lateEmployee->id]['tardiness'])->toHaveCount(4);
+    expect($lateResponse->viewData('employees')->pluck('id')->all())->toHaveCount(2)->toContain($lateFourEmployee->id, $lateFiveEmployee->id);
+    expect($lateResponse->viewData('findings')[$lateFourEmployee->id]['tardiness'])->toHaveCount(4);
+    expect($lateResponse->viewData('findings')[$lateFiveEmployee->id]['tardiness'])->toHaveCount(5);
     $absentResponse = $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'absence', 'frequency' => 4]))->assertOk();
     expect($absentResponse->viewData('employees')->pluck('id')->all())->toBe([$absentEmployee->id]);
-    $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'tardiness', 'frequency' => 3]))
-        ->assertOk()->assertSee('No employees found.');
+    $fiveOrMore = $this->get(route('hr.compliance-report.index', $dates + ['finding_type' => 'tardiness', 'frequency' => 5]))->assertOk();
+    expect($fiveOrMore->viewData('employees')->pluck('id')->all())->toBe([$lateFiveEmployee->id]);
 });
 
 it('requires a finding and a positive frequency together', function () {
@@ -359,19 +367,22 @@ it('counts late and undertime punches beyond grace while excluding approved leav
 it('downloads a draft NTE PDF for the selected finding dates', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
     $employee = HrEmployee::factory()->create(['bio_id' => '200109', 'hire_date' => '2026-12-01',
-        'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
-    DB::table('mmc_attendance_punches')->insert([
-        ['employee_id' => '200109', 'punched_at' => '2026-12-14 08:20:00', 'punch_code' => 0],
-        ['employee_id' => '200109', 'punched_at' => '2026-12-14 17:05:00', 'punch_code' => 1],
-    ]);
+        'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    foreach (['07', '08', '09', '10', '11'] as $day) {
+        DB::table('mmc_attendance_punches')->insert([
+            ['employee_id' => '200109', 'punched_at' => "2026-12-$day 08:20:00", 'punch_code' => 0],
+            ['employee_id' => '200109', 'punched_at' => "2026-12-$day 17:05:00", 'punch_code' => 1],
+        ]);
+    }
 
     $url = route('hr.compliance-report.nte', ['employee' => $employee,
-        'finding_type' => 'tardiness', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']);
+        'finding_type' => 'tardiness', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']);
     $response = $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
     expect($response->getContent())->toStartWith('%PDF');
     $this->assertDatabaseCount('hr_attendance_cases', 0);
     $this->get(route('hr.compliance-report.nte', ['employee' => $employee,
-        'finding_type' => 'undertime', 'start_date' => '2026-12-14', 'end_date' => '2026-12-14']))->assertNotFound();
+        'finding_type' => 'undertime', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']))->assertNotFound();
 });
 
 it('uses earlier scheduled absences for a possible AWOL review within a filtered period', function () {

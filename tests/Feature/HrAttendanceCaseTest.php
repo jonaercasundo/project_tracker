@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
@@ -204,9 +205,11 @@ it('lets MMC HR configure a rule and view the case workspace', function () {
     expect(HrAttendancePolicy::query()->where('rule_type', 'missed_punch')->sole()->enabled)->toBeTrue();
 });
 
-it('shows the latest actionable attendance cases with the reason and next HR step', function () {
+it('shows employees and possible AWOL findings with case actions in the modal data', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
-    $employee = HrEmployee::factory()->create(['full_name' => 'Case Review Staff']);
+    $employee = HrEmployee::factory()->create(['full_name' => 'Case Review Staff', 'bio_id' => '200090',
+        'hire_date' => '2026-12-01', 'scheduled_workdays' => ['Monday', 'Thursday']]);
+    HrEmployee::factory()->create(['full_name' => 'Another Staff', 'bio_id' => null]);
     $policy = HrAttendancePolicy::query()->create(['rule_type' => 'possible_awol', 'enabled' => true,
         'threshold_minutes' => 0, 'threshold_occurrences' => 1, 'review_period_days' => 1,
         'escalation_level' => 1, 'response_deadline_days' => 5]);
@@ -223,19 +226,68 @@ it('shows the latest actionable attendance cases with the reason and next HR ste
         'status' => 'decided', 'supporting_records' => [['date' => '2026-12-07', 'punches' => []]],
         'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Older decided case']);
 
-    $response = $this->get(route('hr.compliance-report.index'));
+    $response = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-10', 'end_date' => '2026-12-14']));
 
     $response->assertOk()->assertSee('Compliance report')->assertSee('Case Review Staff')
-        ->assertSee('Possible AWOL review')->assertSee('This is a possible AWOL review only')
-        ->assertSee('Review evidence and approve or dismiss the draft')
-        ->assertSee(route('hr.cases.show', $open), false)
-        ->assertDontSee('Older decided case');
-    $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-12', 'end_date' => '2026-12-14']))
-        ->assertOk()->assertSee('Dec 14, 2026')->assertDontSee('Dec 10, 2026')
-        ->assertSee('value="2026-12-12"', false)->assertSee('value="2026-12-14"', false);
+        ->assertSee('Another Staff')->assertSee('Possible AWOL')
+        ->assertSee('x-ref="findingDialog"', false)->assertSee('x-text="finding.time"', false);
+    $findings = $response->viewData('findings')[$employee->id];
+    expect($findings['absence'])->toHaveCount(2);
+    expect($findings['possible_awol'])->toHaveCount(2);
+    expect($findings['possible_awol'][1]['action'])->toBe('Review NTE draft');
+    expect($findings['possible_awol'][1]['action_url'])->toBe(route('hr.cases.show', $open));
+    expect($findings['possible_awol'][0]['action'])->toBe('Record employee response');
+    $filtered = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-12', 'end_date' => '2026-12-14']))
+        ->assertOk()->assertSee('value="2026-12-12"', false)->assertSee('value="2026-12-14"', false);
+    expect($filtered->viewData('findings')[$employee->id]['absence'])->toHaveCount(1);
     $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-15', 'end_date' => '2026-12-14']))
         ->assertSessionHasErrors('end_date');
     $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
+});
+
+it('counts late and undertime punches beyond grace while excluding approved leave', function () {
+    $user = $this->miUser('HR', 'MMC');
+    $this->signInMI($user);
+    $employee = HrEmployee::factory()->create(['bio_id' => '200091', 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday', 'Tuesday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    foreach (['tardiness', 'undertime'] as $type) {
+        HrAttendancePolicy::query()->create(['rule_type' => $type, 'enabled' => true,
+            'threshold_minutes' => 10, 'threshold_occurrences' => 1, 'review_period_days' => 1,
+            'escalation_level' => 1, 'response_deadline_days' => 5]);
+    }
+    DB::table('mmc_attendance_punches')->insert([
+        ['employee_id' => '200091', 'punched_at' => '2026-12-14 08:11:00', 'punch_code' => 0],
+        ['employee_id' => '200091', 'punched_at' => '2026-12-14 16:49:00', 'punch_code' => 1],
+    ]);
+    HrApprovedLeave::query()->create(['hr_employee_id' => $employee->id,
+        'starts_on' => '2026-12-15', 'ends_on' => '2026-12-15', 'reason' => 'Approved leave', 'approved_by' => $user->getKey()]);
+
+    $response = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-14', 'end_date' => '2026-12-15']))->assertOk();
+
+    $findings = $response->viewData('findings')[$employee->id];
+    expect($findings['tardiness'])->toHaveCount(1);
+    expect($findings['undertime'])->toHaveCount(1);
+    expect($findings['absence'])->toBeEmpty();
+    expect($findings['tardiness'][0]['time'])->toBe('08:11 IN');
+    expect($findings['tardiness'][0]['action'])->toBe('No case yet — open case management');
+    expect($findings['tardiness'][0]['action_url'])->toBe(route('hr.cases.index', ['evaluate_date' => '2026-12-14']));
+    $this->get($findings['tardiness'][0]['action_url'])->assertOk()->assertSee('value="2026-12-14"', false);
+});
+
+it('uses earlier scheduled absences for a possible AWOL review within a filtered period', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['bio_id' => '200092', 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday', 'Thursday']]);
+    HrAttendancePolicy::query()->create(['rule_type' => 'possible_awol', 'enabled' => true,
+        'threshold_minutes' => 0, 'threshold_occurrences' => 2, 'review_period_days' => 5,
+        'escalation_level' => 1, 'response_deadline_days' => 5]);
+
+    $response = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-14', 'end_date' => '2026-12-14']))->assertOk();
+
+    $findings = $response->viewData('findings')[$employee->id];
+    expect($findings['absence'])->toHaveCount(1);
+    expect($findings['possible_awol'])->toHaveCount(1);
+    expect($findings['possible_awol'][0]['reason'])->toContain('2 unverified scheduled days');
 });
 
 it('retries the policy migration without replacing tables from a partial run', function () {

@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\HrApprovedLeave;
+use App\Models\HrAttendanceCase;
+use App\Models\HrAttendancePolicy;
+use App\Models\HrEmployee;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+class HrComplianceReportBuilder
+{
+    /**
+     * @param  Collection<int, HrEmployee>  $employees
+     * @return array<int, array<string, list<array<string, mixed>>>>
+     */
+    public function build(Collection $employees, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $employeeIds = $employees->pluck('id')->all();
+        $bioIds = $employees->pluck('bio_id')->filter()->all();
+        $policies = HrAttendancePolicy::query()->get()->keyBy('rule_type');
+        $awolPolicy = $policies->get('possible_awol');
+        $calculationStart = $awolPolicy?->enabled
+            ? $start->subDays($awolPolicy->review_period_days - 1) : $start;
+        $leaves = HrApprovedLeave::query()->whereIn('hr_employee_id', $employeeIds)
+            ->whereDate('starts_on', '<=', $end->toDateString())
+            ->whereDate('ends_on', '>=', $calculationStart->toDateString())->get()->groupBy('hr_employee_id');
+        $punches = DB::table('mmc_attendance_punches')->whereIn('employee_id', $bioIds)
+            ->whereBetween('punched_at', [$calculationStart->toDateString().' 00:00:00', $end->addDay()->toDateString().' 23:59:59'])
+            ->orderBy('punched_at')->get()->groupBy('employee_id');
+        $cases = HrAttendanceCase::query()->with('policy')->whereIn('hr_employee_id', $employeeIds)
+            ->whereDate('incident_on', '>=', $start->toDateString())
+            ->whereDate('incident_on', '<=', $end->toDateString())
+            ->latest('id')->get()->keyBy(fn (HrAttendanceCase $case): string => $case->hr_employee_id.'|'.$case->policy->rule_type.'|'.$case->incident_on->toDateString());
+
+        $report = [];
+        foreach ($employees as $employee) {
+            $details = ['tardiness' => [], 'absence' => [], 'undertime' => [], 'possible_awol' => []];
+            if (! $employee->bio_id || empty($employee->scheduled_workdays)) {
+                $report[$employee->id] = $details;
+
+                continue;
+            }
+            $employeePunches = ($punches->get($employee->bio_id) ?? collect())
+                ->groupBy(fn (object $punch): string => substr($punch->punched_at, 0, 10));
+            $employeeLeaves = $leaves->get($employee->id, collect());
+            $absenceDates = [];
+            for ($day = $calculationStart; $day->lessThanOrEqualTo($end); $day = $day->addDay()) {
+                $date = $day->toDateString();
+                if (! in_array($day->format('l'), $employee->scheduled_workdays, true)
+                    || $day->lessThan($employee->hire_date?->toImmutable() ?? $calculationStart)
+                    || $employeeLeaves->contains(fn (HrApprovedLeave $leave): bool => $leave->starts_on->toDateString() <= $date && $leave->ends_on->toDateString() >= $date)) {
+                    continue;
+                }
+                $dayPunches = $employeePunches->get($date, collect());
+                $clockIn = $dayPunches->first(fn (object $punch): bool => (int) $punch->punch_code === 0);
+                $clockOut = $dayPunches->last(fn (object $punch): bool => (int) $punch->punch_code === 1);
+                $overnight = $employee->scheduled_start_time && $employee->scheduled_end_time
+                    && $employee->scheduled_end_time <= $employee->scheduled_start_time;
+                if ($overnight) {
+                    $clockOut = $employeePunches->get($day->addDay()->toDateString(), collect())
+                        ->first(fn (object $punch): bool => (int) $punch->punch_code === 1) ?? $clockOut;
+                }
+                if ($dayPunches->isEmpty()) {
+                    $absenceDates[] = $date;
+                    if ($day->lessThan($start)) {
+                        continue;
+                    }
+                    $details['absence'][] = $this->detail($employee, 'absence', $date, 'No punch',
+                        'No punch on a scheduled workday; verify attendance and approved leave.', $cases);
+                    if ($awolPolicy?->enabled) {
+                        $windowStart = $day->subDays($awolPolicy->review_period_days - 1)->toDateString();
+                        $occurrences = count(array_filter($absenceDates, fn (string $missing): bool => $missing >= $windowStart));
+                        if ($occurrences >= $awolPolicy->threshold_occurrences) {
+                            $details['possible_awol'][] = $this->detail($employee, 'possible_awol', $date, 'No punch',
+                                "{$occurrences} unverified scheduled days in the review period. Possible AWOL review only; HR must verify before any determination.", $cases);
+                        }
+                    }
+
+                    continue;
+                }
+                if ($day->lessThan($start)) {
+                    continue;
+                }
+                if ($clockIn && $employee->scheduled_start_time) {
+                    $minutes = (int) CarbonImmutable::parse($date.' '.$employee->scheduled_start_time)
+                        ->diffInMinutes(CarbonImmutable::parse($clockIn->punched_at), false);
+                    $grace = $policies->get('tardiness')?->threshold_minutes ?? 0;
+                    if ($minutes > $grace) {
+                        $details['tardiness'][] = $this->detail($employee, 'tardiness', $date,
+                            substr($clockIn->punched_at, 11, 5).' IN', "{$minutes} minutes after scheduled start; {$grace}-minute grace period.", $cases);
+                    }
+                }
+                if ($clockOut && $employee->scheduled_end_time) {
+                    $scheduledEnd = CarbonImmutable::parse($date.' '.$employee->scheduled_end_time);
+                    if ($overnight) {
+                        $scheduledEnd = $scheduledEnd->addDay();
+                    }
+                    $minutes = (int) CarbonImmutable::parse($clockOut->punched_at)->diffInMinutes($scheduledEnd, false);
+                    $grace = $policies->get('undertime')?->threshold_minutes ?? 0;
+                    if ($minutes > $grace) {
+                        $details['undertime'][] = $this->detail($employee, 'undertime', $date,
+                            substr($clockOut->punched_at, 11, 5).' OUT', "{$minutes} minutes before scheduled end; {$grace}-minute grace period.", $cases);
+                    }
+                }
+            }
+            $report[$employee->id] = $details;
+        }
+
+        return $report;
+    }
+
+    /**
+     * @param  Collection<string, HrAttendanceCase>  $cases
+     * @return array<string, mixed>
+     */
+    private function detail(HrEmployee $employee, string $type, string $date, string $time, string $reason, Collection $cases): array
+    {
+        $case = $cases->get($employee->id.'|'.$type.'|'.$date);
+
+        return ['date' => $date, 'time' => $time, 'reason' => $reason, 'case_status' => $case?->status,
+            'action' => $case ? match ($case->status) {
+                'draft' => 'Review NTE draft',
+                'notice_approved' => 'Record notice delivery',
+                'awaiting_response' => 'Record employee response',
+                'response_received' => 'Review final decision',
+                'decided' => 'View final decision',
+                default => 'Review case',
+            } : 'No case yet — open case management',
+            'action_url' => $case ? route('hr.cases.show', $case) : route('hr.cases.index', ['evaluate_date' => $date])];
+    }
+}

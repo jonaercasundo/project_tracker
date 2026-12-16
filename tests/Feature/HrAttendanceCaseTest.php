@@ -215,6 +215,10 @@ it('shows the latest actionable attendance cases with the reason and next HR ste
         'status' => 'draft', 'supporting_records' => [['date' => '2026-12-14', 'punches' => []]],
         'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Draft for review']);
     HrAttendanceCase::query()->create(['hr_employee_id' => $employee->id,
+        'hr_attendance_policy_id' => $policy->id, 'incident_on' => '2026-12-10',
+        'status' => 'awaiting_response', 'supporting_records' => [['date' => '2026-12-10', 'punches' => []]],
+        'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Older open case']);
+    HrAttendanceCase::query()->create(['hr_employee_id' => $employee->id,
         'hr_attendance_policy_id' => $policy->id, 'incident_on' => '2026-12-07',
         'status' => 'decided', 'supporting_records' => [['date' => '2026-12-07', 'punches' => []]],
         'policy_snapshot' => $policy->toArray(), 'nte_draft' => 'Older decided case']);
@@ -226,6 +230,11 @@ it('shows the latest actionable attendance cases with the reason and next HR ste
         ->assertSee('Review evidence and approve or dismiss the draft')
         ->assertSee(route('hr.cases.show', $open), false)
         ->assertDontSee('Older decided case');
+    $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-12', 'end_date' => '2026-12-14']))
+        ->assertOk()->assertSee('Dec 14, 2026')->assertDontSee('Dec 10, 2026')
+        ->assertSee('value="2026-12-12"', false)->assertSee('value="2026-12-14"', false);
+    $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-15', 'end_date' => '2026-12-14']))
+        ->assertSessionHasErrors('end_date');
     $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
 });
 

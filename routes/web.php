@@ -30,6 +30,7 @@ use App\Http\Controllers\DeliveryReturnController;
 use App\Http\Controllers\DuplicateDrCleanupController;
 use App\Http\Controllers\EntryController;
 use App\Http\Controllers\Finance_Item;
+use App\Http\Controllers\HrAttendanceCaseController;
 use App\Http\Controllers\HrEmployeeController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\ItemController;
@@ -568,6 +569,21 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         });
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::prefix('hr/attendance-cases')->name('hr.cases.')->group(function (): void {
+            Route::get('/', [HrAttendanceCaseController::class, 'index'])->name('index');
+            Route::post('/policies', [HrAttendanceCaseController::class, 'savePolicy'])->name('policies.save');
+            Route::post('/leaves', [HrAttendanceCaseController::class, 'saveLeave'])->name('leaves.save');
+            Route::post('/evaluate', [HrAttendanceCaseController::class, 'evaluate'])->name('evaluate');
+            Route::get('/{case}', [HrAttendanceCaseController::class, 'show'])->name('show');
+            Route::post('/{case}/review', [HrAttendanceCaseController::class, 'review'])->name('review');
+            Route::post('/{case}/dismiss', [HrAttendanceCaseController::class, 'dismiss'])->name('dismiss');
+            Route::post('/{case}/delivery', [HrAttendanceCaseController::class, 'deliver'])->name('deliver');
+            Route::post('/{case}/response', [HrAttendanceCaseController::class, 'respond'])->name('respond');
+            Route::post('/{case}/decision', [HrAttendanceCaseController::class, 'decide'])->name('decide');
+            Route::post('/{case}/evidence', [HrAttendanceCaseController::class, 'evidence'])->name('evidence');
+            Route::get('/{case}/evidence/{evidence}', [HrAttendanceCaseController::class, 'downloadEvidence'])->name('evidence.download');
+            Route::get('/{case}/documents/{type}', [HrAttendanceCaseController::class, 'document'])->name('document');
+        });
         Route::prefix('hr')->name('hr.')->group(function (): void {
             Route::resource('employees', HrEmployeeController::class)->except('destroy');
         });

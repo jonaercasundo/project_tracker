@@ -28,6 +28,7 @@
                 @foreach ([
                     ['Employee records', 'Employee profiles and employment details', 'M4 7h16M4 12h16M4 17h10', 'Directory'],
                     ['Time and attendance', 'Attendance and timekeeping', 'M12 8v4l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z', 'Timekeeping'],
+                    ['Attendance policies and cases', 'Rules, approved leave, case review, and decisions', 'M4 7h16M4 12h16M4 17h10', 'Case management'],
                     ['Leave and benefits', 'Leave requests and employee benefits', 'M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1Z', 'Employee services'],
                     ['Recruitment', 'Hiring and candidate coordination', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m6-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12-3v6m3-3h-6', 'Talent'],
                     ['ZKTeco G1 connection', 'Network settings for the HR attendance terminal', 'M12 18h.01M8 21h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2Zm-2-4h12', 'ZKTeco G1'],
@@ -47,6 +48,8 @@
                             <a href="{{ route('hr.employees.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">View employees &rarr;</a>
                         @elseif($title === 'Time and attendance')
                             <a href="{{ route('hr.attendance.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">View attendance &rarr;</a>
+                        @elseif($title === 'Attendance policies and cases')
+                            <a href="{{ route('hr.cases.index') }}" class="mt-auto inline-flex items-center gap-1 pt-5 text-xs font-bold text-blue-700 hover:text-blue-900">Manage cases &rarr;</a>
                         @else
                             <div class="mt-auto pt-5 text-[10px] font-semibold text-slate-400">Module area</div>
                         @endif

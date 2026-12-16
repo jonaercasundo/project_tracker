@@ -6,7 +6,7 @@
         @if ($errors->any()) <div role="alert" class="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">@foreach ($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div> @endif
         <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 class="font-bold text-slate-900">Rules</h2>
-            <p class="mt-1 text-sm text-slate-600">Only enabled rules generate drafts. Approver: any MMC HR user. Minutes apply to tardiness and undertime; occurrences are counted within the review period.</p>
+            <p class="mt-1 text-sm text-slate-600">Only enabled rules generate drafts. Approver: any MMC HR user. The grace period applies to tardiness and undertime; a finding occurs only after that many minutes. Occurrences are counted within the review period.</p>
             <div class="mt-4 space-y-4">
                 @foreach (\App\Models\HrAttendancePolicy::TYPES as $type => $label)
                     @php($policy = $policies->get($type))
@@ -14,7 +14,7 @@
                         @csrf <input type="hidden" name="rule_type" value="{{ $type }}">
                         <div class="font-bold text-slate-900 lg:col-span-7">{{ $label }}</div>
                         <label class="flex items-center gap-2"><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked($policy?->enabled) class="rounded border-slate-300"> Enabled</label>
-                        <label>Minutes <input type="number" name="threshold_minutes" min="0" max="1440" required value="{{ $policy?->threshold_minutes ?? 0 }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm"></label>
+                        <label>Grace Period Time (minutes) <input type="number" name="threshold_minutes" min="0" max="1440" required value="{{ $policy?->threshold_minutes ?? 0 }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm"></label>
                         <label>Occurrences <input type="number" name="threshold_occurrences" min="1" max="90" required value="{{ $policy?->threshold_occurrences ?? 1 }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm"></label>
                         <label>Review days <input type="number" name="review_period_days" min="1" max="90" required value="{{ $policy?->review_period_days ?? 1 }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm"></label>
                         <label>Escalation level <input type="number" name="escalation_level" min="1" max="10" required value="{{ $policy?->escalation_level ?? 1 }}" class="mt-1 w-full rounded-lg border-slate-200 text-sm"></label>

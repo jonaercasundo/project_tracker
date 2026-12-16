@@ -5,6 +5,7 @@ use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\MIWorkflowTestCase;
 
@@ -185,4 +186,18 @@ it('lets MMC HR configure a rule and view the case workspace', function () {
 
     $this->get(route('hr.cases.index'))->assertOk()->assertSee('Missed punch')->assertSee('Approved leave');
     expect(HrAttendancePolicy::query()->where('rule_type', 'missed_punch')->sole()->enabled)->toBeTrue();
+});
+
+it('retries the policy migration without replacing tables from a partial run', function () {
+    HrAttendancePolicy::query()->create(['rule_type' => 'absence', 'enabled' => true,
+        'threshold_minutes' => 0, 'threshold_occurrences' => 1, 'review_period_days' => 1,
+        'escalation_level' => 1, 'response_deadline_days' => 5]);
+    Schema::dropIfExists('hr_attendance_case_evidence');
+    Schema::dropIfExists('hr_attendance_case_events');
+    Schema::dropIfExists('hr_attendance_cases');
+
+    (require database_path('migrations/2026_12_16_055313_create_hr_attendance_policy_tables.php'))->up();
+
+    expect(HrAttendancePolicy::query()->count())->toBe(1);
+    expect(Schema::hasTable('hr_attendance_cases'))->toBeTrue();
 });

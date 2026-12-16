@@ -1,22 +1,100 @@
 <x-project_app-layout>
     <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
-         x-data="{ selected: [], selectedType: '', employeeName: '' }">
+         x-data="{ selected: [], selectedType: '', employeeName: '', nteUrl: '', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
             <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, and the selected dates.</p>
         </div>
 
-        <form method="GET" action="{{ route('hr.compliance-report.index') }}" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+        <form method="GET" action="{{ route('hr.compliance-report.index') }}"
+              x-data="{
+                  findingType: @js($filters['finding_type']),
+                  cutoffType: @js($filters['cutoff_type']),
+                  cutoffMonth: @js($filters['cutoff_month']),
+                  cutoffYear: @js($filters['cutoff_year']),
+                  firstDay: @js($cutoffSettings['first_cutoff_day']),
+                  secondDay: @js($cutoffSettings['second_cutoff_day']),
+                  fillDates() {
+                      if (!this.cutoffType || !this.cutoffMonth || !this.cutoffYear) return;
+                      const date = (month, day) => new Date(Date.UTC(Number(this.cutoffYear), month, day)).toISOString().slice(0, 10);
+                      const month = Number(this.cutoffMonth) - 1;
+                      this.$refs.startDate.value = this.cutoffType === 'first'
+                          ? date(month - 1, this.secondDay + 1) : date(month, this.firstDay + 1);
+                      this.$refs.endDate.value = this.cutoffType === 'first'
+                          ? date(month, this.firstDay) : date(month, this.secondDay);
+                  }
+              }" class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+            <label class="font-semibold text-slate-700">Cutoff
+                <select name="cutoff_type" x-model="cutoffType" x-on:change="fillDates()" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    <option value="">Custom dates</option>
+                    <option value="first">1st cutoff</option>
+                    <option value="second">2nd cutoff</option>
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Month
+                <select name="cutoff_month" x-model="cutoffMonth" x-on:change="fillDates()" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    @foreach (range(1, 12) as $month)
+                        <option value="{{ $month }}">{{ \Carbon\CarbonImmutable::create(2000, $month, 1)->format('F') }}</option>
+                    @endforeach
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Year
+                <input type="number" name="cutoff_year" x-model="cutoffYear" x-on:change="fillDates()" min="2000" max="2100" class="mt-1 block w-24 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
             <label class="font-semibold text-slate-700">Start Date
-                <input type="date" name="start_date" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="start_date" x-ref="startDate" x-on:change="cutoffType = ''" value="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
             <label class="font-semibold text-slate-700">End Date
-                <input type="date" name="end_date" value="{{ $filters['end_date'] }}" min="{{ $filters['start_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                <input type="date" name="end_date" x-ref="endDate" x-on:change="cutoffType = ''" value="{{ $filters['end_date'] }}" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
             </label>
+            <label class="font-semibold text-slate-700">Finding
+                <select name="finding_type" x-model="findingType" x-on:change="$refs.frequency.value = ''" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal">
+                    <option value="">All findings</option>
+                    <option value="tardiness" @selected($filters['finding_type'] === 'tardiness')>Late</option>
+                    <option value="absence" @selected($filters['finding_type'] === 'absence')>Absent</option>
+                    <option value="undertime" @selected($filters['finding_type'] === 'undertime')>Undertime</option>
+                    <option value="possible_awol" @selected($filters['finding_type'] === 'possible_awol')>Possible AWOL</option>
+                </select>
+            </label>
+            <label class="font-semibold text-slate-700">Frequency
+                <select name="frequency" x-ref="frequency" x-bind:disabled="!findingType" x-bind:required="!!findingType" class="mt-1 block rounded-xl border-slate-200 text-sm font-normal disabled:bg-slate-100 disabled:text-slate-400">
+                    <option value="">Select count</option>
+                    @for ($count = 1; $count <= 367; $count++)
+                        <option value="{{ $count }}" @selected((string) $filters['frequency'] === (string) $count)>{{ $count }}</option>
+                    @endfor
+                </select>
+            </label>
+            @if ($errors->has('finding_type') || $errors->has('frequency'))
+                <p class="w-full text-xs font-semibold text-red-600">Select a finding and frequency to filter the report.</p>
+            @endif
             <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Filter report</button>
             <a href="{{ route('hr.compliance-report.index') }}" class="px-2 py-2.5 font-semibold text-slate-600 hover:text-slate-900">Last 30 days</a>
+            <button type="button" x-on:click="settingsOpen = !settingsOpen" aria-label="Set cutoff days" x-bind:aria-expanded="settingsOpen.toString()" class="rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3.5 13.5 5l2-.5 1 2 2 .5v2l1.5 1.5-1 2 1 2L18.5 16v2l-2 .5-1 2-2-.5L12 21.5 10.5 20l-2 .5-1-2-2-.5v-2L4 14.5l1-2-1-2L5.5 9V7l2-.5 1-2 2 .5L12 3.5Z"/><circle cx="12" cy="12.5" r="3"/></svg>
+            </button>
+            @if ($errors->has('cutoff_type') || $errors->has('cutoff_month') || $errors->has('cutoff_year') || $errors->has('start_date') || $errors->has('end_date'))
+                <p class="w-full text-xs font-semibold text-red-600">Choose a valid cutoff period and date range that ends before today.</p>
+            @endif
         </form>
+        <form method="POST" action="{{ route('hr.compliance-report.cutoff-settings.update') }}" x-show="settingsOpen" x-cloak class="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+            @csrf
+            @method('PUT')
+            <div class="w-full"><h2 class="font-bold text-slate-900">Cutoff days</h2><p class="text-xs text-slate-500">The 1st period starts after the previous month's 2nd cutoff. The 2nd period starts after the 1st cutoff.</p></div>
+            <label class="font-semibold text-slate-700">1st cutoff ends on
+                <input type="number" name="first_cutoff_day" value="{{ old('first_cutoff_day', $cutoffSettings['first_cutoff_day']) }}" min="1" max="27" required class="mt-1 block w-28 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <label class="font-semibold text-slate-700">2nd cutoff ends on
+                <input type="number" name="second_cutoff_day" value="{{ old('second_cutoff_day', $cutoffSettings['second_cutoff_day']) }}" min="2" max="28" required class="mt-1 block w-28 rounded-xl border-slate-200 text-sm font-normal">
+            </label>
+            <button class="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Save cutoff days</button>
+            @if ($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day'))
+                <p class="w-full text-xs font-semibold text-red-600">Enter days from 1 to 28, with the 2nd cutoff after the 1st.</p>
+            @endif
+        </form>
+        @if (session('status'))
+            <p class="text-sm font-semibold text-green-700">{{ session('status') }}</p>
+        @endif
 
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">
@@ -49,7 +127,7 @@
                                 ] as [$type, $label, $colors])
                                     <td class="px-5 py-4">
                                         <button type="button" aria-label="{{ $label }}: {{ count($findings[$employee->id][$type]) }} findings for {{ $employee->full_name }}"
-                                                x-on:click="selected = @js($findings[$employee->id][$type]); selectedType = @js($label); employeeName = @js($employee->full_name); $refs.findingDialog.showModal()"
+                                                x-on:click="selected = @js($findings[$employee->id][$type]); selectedType = @js($label); employeeName = @js($employee->full_name); nteUrl = @js(route('hr.compliance-report.nte', ['employee' => $employee, 'finding_type' => $type, 'start_date' => $filters['start_date'], 'end_date' => $filters['end_date']])); $refs.findingDialog.showModal()"
                                                 class="inline-flex min-w-16 items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-bold ring-1 {{ $colors }}">
                                             @switch($type)
                                                 @case('tardiness')
@@ -79,24 +157,34 @@
         </section>
 
         <dialog x-ref="findingDialog" x-on:click="if ($event.target === $el) $el.close()" x-on:close="selected = []"
-                class="w-[min(96vw,44rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
+                class="w-[min(96vw,56rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
             <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
                 <div><h2 class="text-lg font-extrabold text-slate-900" x-text="employeeName + ' · ' + selectedType"></h2><p class="mt-1 text-xs text-slate-500" x-text="selected.length + ' findings in the selected dates'"></p></div>
                 <button type="button" x-on:click="$refs.findingDialog.close()" aria-label="Close findings" class="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">×</button>
             </div>
-            <div class="max-h-[65vh] space-y-3 overflow-y-auto px-6 py-5">
+            <div class="max-h-[65vh] overflow-y-auto px-6 py-5">
                 <template x-if="selected.length === 0"><p class="text-sm text-slate-500">No findings for this employee and category in the selected dates.</p></template>
-                <template x-for="finding in selected" :key="finding.date">
-                    <article class="rounded-xl border border-slate-200 p-4">
-                        <div class="flex flex-wrap justify-between gap-2"><p class="font-bold text-slate-900" x-text="finding.date"></p><p class="text-sm font-semibold text-slate-600" x-text="finding.time"></p></div>
-                        <p class="mt-2 text-sm leading-5 text-slate-700" x-text="finding.reason"></p>
-                        <p class="mt-2 text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must evaluate and review before any notice.'"></p>
-                        <a :href="finding.action_url" class="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">
-                            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 10h18c0-2-3-3-3-10Zm-8 13h4"/></svg>
-                            <span x-text="finding.action"></span>
-                        </a>
-                    </article>
-                </template>
+                <div x-show="selected.length > 0" class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="min-w-full text-left text-sm text-slate-700">
+                        <thead class="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600">
+                            <tr><th class="whitespace-nowrap px-4 py-3">Date</th><th class="whitespace-nowrap px-4 py-3">Time In</th><th class="whitespace-nowrap px-4 py-3">Time Out</th><th class="px-4 py-3">Finding</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <template x-for="finding in selected" :key="finding.date">
+                                <tr>
+                                    <td class="whitespace-nowrap px-4 py-3 font-semibold" x-text="finding.date"></td>
+                                    <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
+                                    <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
+                                    <td class="min-w-64 px-4 py-3"><span class="block font-semibold" x-text="selectedType"></span><span x-text="finding.reason"></span><span class="mt-1 block text-xs text-slate-500" x-text="finding.case_status ? 'Case: ' + finding.case_status.replaceAll('_', ' ') : 'No case created yet. HR must review before any notice.'"></span><a :href="finding.action_url" class="mt-1 inline-block text-xs font-bold text-blue-700 hover:underline" x-text="finding.action"></a></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div x-show="selected.length > 0" class="border-t border-slate-100 px-6 py-4">
+                <a x-bind:href="nteUrl" class="inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Download draft NTE PDF</a>
+                <p class="mt-2 text-xs text-slate-500">Draft for HR review. This does not approve or deliver a notice.</p>
             </div>
         </dialog>
     </div>

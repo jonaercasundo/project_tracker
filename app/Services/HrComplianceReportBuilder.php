@@ -69,13 +69,13 @@ class HrComplianceReportBuilder
                         continue;
                     }
                     $details['absence'][] = $this->detail($employee, 'absence', $date, 'No punch',
-                        'No punch on a scheduled workday; verify attendance and approved leave.', $cases);
+                        'No punch on a scheduled workday; verify attendance and approved leave.', $cases, null, null);
                     if ($awolPolicy?->enabled) {
                         $windowStart = $day->subDays($awolPolicy->review_period_days - 1)->toDateString();
                         $occurrences = count(array_filter($absenceDates, fn (string $missing): bool => $missing >= $windowStart));
                         if ($occurrences >= $awolPolicy->threshold_occurrences) {
                             $details['possible_awol'][] = $this->detail($employee, 'possible_awol', $date, 'No punch',
-                                "{$occurrences} unverified scheduled days in the review period. Possible AWOL review only; HR must verify before any determination.", $cases);
+                                "{$occurrences} unverified scheduled days in the review period. Possible AWOL review only; HR must verify before any determination.", $cases, null, null);
                         }
                     }
 
@@ -90,7 +90,7 @@ class HrComplianceReportBuilder
                     $grace = $policies->get('tardiness')?->threshold_minutes ?? 0;
                     if ($minutes > $grace) {
                         $details['tardiness'][] = $this->detail($employee, 'tardiness', $date,
-                            substr($clockIn->punched_at, 11, 5).' IN', "{$minutes} minutes after scheduled start; {$grace}-minute grace period.", $cases);
+                            substr($clockIn->punched_at, 11, 5).' IN', "{$minutes} minutes after scheduled start; {$grace}-minute grace period.", $cases, $clockIn, $clockOut);
                     }
                 }
                 if ($clockOut && $employee->scheduled_end_time) {
@@ -102,7 +102,7 @@ class HrComplianceReportBuilder
                     $grace = $policies->get('undertime')?->threshold_minutes ?? 0;
                     if ($minutes > $grace) {
                         $details['undertime'][] = $this->detail($employee, 'undertime', $date,
-                            substr($clockOut->punched_at, 11, 5).' OUT', "{$minutes} minutes before scheduled end; {$grace}-minute grace period.", $cases);
+                            substr($clockOut->punched_at, 11, 5).' OUT', "{$minutes} minutes before scheduled end; {$grace}-minute grace period.", $cases, $clockIn, $clockOut);
                     }
                 }
             }
@@ -116,11 +116,14 @@ class HrComplianceReportBuilder
      * @param  Collection<string, HrAttendanceCase>  $cases
      * @return array<string, mixed>
      */
-    private function detail(HrEmployee $employee, string $type, string $date, string $time, string $reason, Collection $cases): array
+    private function detail(HrEmployee $employee, string $type, string $date, string $time, string $reason, Collection $cases, ?object $clockIn, ?object $clockOut): array
     {
         $case = $cases->get($employee->id.'|'.$type.'|'.$date);
 
-        return ['date' => $date, 'time' => $time, 'reason' => $reason, 'case_status' => $case?->status,
+        return ['date' => $date, 'time' => $time,
+            'time_in' => $clockIn ? substr($clockIn->punched_at, 11, 5) : null,
+            'time_out' => $clockOut ? substr($clockOut->punched_at, 11, 5) : null,
+            'reason' => $reason, 'case_status' => $case?->status,
             'action' => $case ? match ($case->status) {
                 'draft' => 'Review NTE draft',
                 'notice_approved' => 'Record notice delivery',

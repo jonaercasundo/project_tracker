@@ -34,6 +34,7 @@ use App\Http\Controllers\HrAttendanceAnalyticsController;
 use App\Http\Controllers\HrAttendanceCaseController;
 use App\Http\Controllers\HrComplianceReportController;
 use App\Http\Controllers\HrEmployeeController;
+use App\Http\Controllers\HrHolidayController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\ItemManagementImportController;
@@ -574,6 +575,12 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         });
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::get('/hr/holidays', [HrHolidayController::class, 'index'])->name('hr.holidays.index');
+        Route::post('/hr/holidays', [HrHolidayController::class, 'store'])->name('hr.holidays.store');
+        Route::post('/hr/holidays/seed', [HrHolidayController::class, 'seedDefaults'])->name('hr.holidays.seed');
+        Route::get('/hr/holidays/{holiday}/edit', [HrHolidayController::class, 'edit'])->name('hr.holidays.edit');
+        Route::put('/hr/holidays/{holiday}', [HrHolidayController::class, 'update'])->name('hr.holidays.update');
+        Route::delete('/hr/holidays/{holiday}', [HrHolidayController::class, 'destroy'])->name('hr.holidays.destroy');
         Route::get('/hr/attendance-analytics', [HrAttendanceAnalyticsController::class, 'index'])->name('hr.attendance-analytics.index');
         Route::get('/hr/compliance-report', [HrComplianceReportController::class, 'index'])->name('hr.compliance-report.index');
         Route::get('/hr/compliance-report/{employee}/nte', [HrComplianceReportController::class, 'nte'])->name('hr.compliance-report.nte');

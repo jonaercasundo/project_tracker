@@ -4,6 +4,7 @@ use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
+use App\Models\HrHoliday;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +23,8 @@ beforeEach(function () {
         '2026_12_15_095228_add_additional_positions_to_hr_employees_table',
         '2026_12_16_053125_add_work_schedule_to_hr_employees_table',
         '2026_12_16_055313_create_hr_attendance_policy_tables',
-        '2026_12_16_082201_create_hr_compliance_cutoff_settings_table'] as $migration) {
+        '2026_12_16_082201_create_hr_compliance_cutoff_settings_table',
+        '2026_12_17_065534_create_hr_holidays_table'] as $migration) {
         (require database_path("migrations/$migration.php"))->up();
     }
 });
@@ -234,7 +236,7 @@ it('shows employees and possible AWOL findings with case actions in the modal da
     $response = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-10', 'end_date' => '2026-12-14']));
 
     $response->assertOk()->assertSee('Compliance report')->assertSee('Case Review Staff')
-        ->assertSee('Another Staff')->assertSee('Possible AWOL')
+        ->assertDontSee('Another Staff')->assertSee('Possible AWOL')
         ->assertSee('x-ref="findingDialog"', false)->assertSee('x-text="finding.time_in', false)
         ->assertSee('x-text="finding.time_out', false)->assertSee('Download draft NTE')
         ->assertSee('Word (.docx)');
@@ -250,6 +252,37 @@ it('shows employees and possible AWOL findings with case actions in the modal da
     $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-15', 'end_date' => '2026-12-14']))
         ->assertSessionHasErrors('end_date');
     $this->get(route('hr.index'))->assertOk()->assertSee('Compliance report');
+});
+
+it('shows only scheduled employees and classifies holidays days off and missing biometric records', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['full_name' => 'Scheduled No Biometric Staff',
+        'bio_id' => null, 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday', 'Tuesday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    HrEmployee::factory()->create(['full_name' => 'Unscheduled Staff', 'bio_id' => null, 'scheduled_workdays' => null]);
+    HrHoliday::query()->create(['holiday_on' => '2026-12-14', 'name' => 'Company Rest Day', 'type' => 'company']);
+    HrAttendancePolicy::query()->create(['rule_type' => 'possible_awol', 'enabled' => true,
+        'threshold_minutes' => 0, 'threshold_occurrences' => 1, 'review_period_days' => 1,
+        'escalation_level' => 1, 'response_deadline_days' => 5]);
+
+    $response = $this->get(route('hr.compliance-report.index', [
+        'start_date' => '2026-12-14', 'end_date' => '2026-12-16',
+    ]))->assertOk()->assertSee('View daily status')->assertDontSee('Unscheduled Staff');
+
+    expect($response->viewData('employees')->pluck('id')->all())->toBe([$employee->id]);
+    $findings = $response->viewData('findings')[$employee->id];
+    expect(array_column($findings['daily_status'], 'status'))->toBe(['Holiday', 'Absent', 'Day off']);
+    expect($findings['daily_status'][0]['reason'])->toBe('Company Rest Day');
+    expect($findings['absence'])->toHaveCount(1);
+    expect($findings['absence'][0]['date'])->toBe('2026-12-15');
+    expect($findings['absence'][0]['reason'])->toContain('No biometric ID');
+    expect($findings['possible_awol'])->toBeEmpty();
+    $analytics = $this->get(route('hr.attendance-analytics.index', [
+        'metric' => 'absence', 'interval' => 'daily', 'employee_id' => $employee->id,
+        'start_date' => '2026-12-14', 'end_date' => '2026-12-16',
+    ]))->assertOk();
+    expect(array_column($analytics->viewData('periods'), 'count'))->toBe([0, 1, 0]);
 });
 
 it('fills report dates from the selected cutoff month and year', function () {

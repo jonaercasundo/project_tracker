@@ -6,6 +6,7 @@ use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
+use App\Models\HrHoliday;
 use App\Services\HrAttendanceCaseEvaluator;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -88,6 +89,8 @@ class HrAttendanceCaseController extends Controller
         abort_if(HrApprovedLeave::query()->where('hr_employee_id', $case->hr_employee_id)
             ->whereDate('starts_on', '<=', $case->incident_on->toDateString())
             ->whereDate('ends_on', '>=', $case->incident_on->toDateString())->exists(), 409, 'Approved leave now covers this incident. Review and dismiss the draft.');
+        abort_if(HrHoliday::query()->whereDate('holiday_on', $case->incident_on->toDateString())
+            ->where('type', '!=', 'special_working')->exists(), 409, 'A non-working holiday now covers this incident. Review and dismiss the draft.');
         $data = $request->validate(['nte' => ['required', 'string', 'min:20', 'max:20000']]);
         DB::transaction(function () use ($case, $request, $data): void {
             abort_unless(HrAttendanceCase::query()->whereKey($case->id)->lockForUpdate()->value('status') === 'draft', 409);

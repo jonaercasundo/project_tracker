@@ -4,7 +4,7 @@
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
-            <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, and the selected dates.</p>
+            <p class="mt-1 text-sm text-slate-600">Attendance findings by employee. Counts are review prompts based on scheduled days, punches, approved leave, configured holidays, and the selected dates.</p>
         </div>
 
         <form method="GET" action="{{ route('hr.compliance-report.index') }}"
@@ -99,7 +99,7 @@
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div class="border-b border-slate-100 px-5 py-4">
                 <h2 class="font-bold text-slate-900">Employee attendance</h2>
-                <p class="text-xs text-slate-500">{{ number_format($employees->total()) }} employees · Select an icon to see dates, times, and HR actions.</p>
+                <p class="text-xs text-slate-500">{{ number_format($employees->total()) }} employees with work schedules · Select an icon for findings or view each day’s status.</p>
             </div>
             <div class="overflow-x-auto">
                 <table class="min-w-full text-left text-sm text-slate-700">
@@ -118,6 +118,8 @@
                                 <td class="whitespace-nowrap px-5 py-4 font-semibold text-slate-900">
                                     <a href="{{ route('hr.employees.show', $employee) }}" class="hover:text-blue-700">{{ $employee->full_name }}</a>
                                     <span class="block text-xs font-normal text-slate-500">{{ $employee->employeeId() }}{{ $employee->bio_id ? '' : ' · No biometric ID' }}</span>
+                                    <button type="button" class="mt-1 text-xs font-semibold text-blue-700 hover:underline"
+                                            x-on:click="selected = @js($findings[$employee->id]['daily_status']); selectedType = 'Daily status'; employeeName = @js($employee->full_name); nteUrl = ''; $refs.findingDialog.showModal()">View daily status</button>
                                 </td>
                                 @foreach ([
                                     ['tardiness', 'Late', 'bg-amber-50 text-amber-700 ring-amber-200 hover:bg-amber-100'],
@@ -159,15 +161,15 @@
         <dialog x-ref="findingDialog" x-on:click="if ($event.target === $el) $el.close()" x-on:close="selected = []"
                 class="w-[min(96vw,56rem)] rounded-2xl border border-slate-200 p-0 shadow-2xl backdrop:bg-slate-900/50">
             <div class="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-5">
-                <div><h2 class="text-lg font-extrabold text-slate-900" x-text="employeeName + ' · ' + selectedType"></h2><p class="mt-1 text-xs text-slate-500" x-text="selected.length + ' findings in the selected dates'"></p></div>
+                <div><h2 class="text-lg font-extrabold text-slate-900" x-text="employeeName + ' · ' + selectedType"></h2><p class="mt-1 text-xs text-slate-500" x-text="selected.length + (selectedType === 'Daily status' ? ' days in the selected dates' : ' findings in the selected dates')"></p></div>
                 <button type="button" x-on:click="$refs.findingDialog.close()" aria-label="Close findings" class="rounded-lg px-2 py-1 text-xl text-slate-500 hover:bg-slate-100">×</button>
             </div>
             <div class="max-h-[65vh] overflow-y-auto px-6 py-5">
-                <template x-if="selected.length === 0"><p class="text-sm text-slate-500">No findings for this employee and category in the selected dates.</p></template>
+                <template x-if="selected.length === 0"><p class="text-sm text-slate-500" x-text="selectedType === 'Daily status' ? 'No days for this employee in the selected dates.' : 'No findings for this employee and category in the selected dates.'"></p></template>
                 <div x-show="selected.length > 0" class="overflow-x-auto rounded-xl border border-slate-200">
                     <table class="min-w-full text-left text-sm text-slate-700">
                         <thead class="bg-slate-50 text-xs font-bold uppercase tracking-wide text-slate-600">
-                            <tr><th class="whitespace-nowrap px-4 py-3">Date</th><th class="whitespace-nowrap px-4 py-3">Time In</th><th class="whitespace-nowrap px-4 py-3">Time Out</th><th class="px-4 py-3">Finding</th></tr>
+                            <tr><th class="whitespace-nowrap px-4 py-3">Date</th><th class="whitespace-nowrap px-4 py-3">Time In</th><th class="whitespace-nowrap px-4 py-3">Time Out</th><th class="px-4 py-3" x-text="selectedType === 'Daily status' ? 'Status' : 'Finding'"></th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-100">
                             <template x-for="finding in selected" :key="finding.date">
@@ -176,7 +178,10 @@
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
                                     <td class="min-w-64 px-4 py-3">
-                                        <span class="flex flex-wrap items-center gap-2">
+                                        <span x-show="selectedType === 'Daily status'" class="inline-flex rounded-full px-2 py-0.5 font-semibold ring-1 ring-inset"
+                                              x-bind:class="finding.status === 'Absent' ? 'bg-red-50 text-red-700 ring-red-200' : finding.status === 'Holiday' ? 'bg-violet-50 text-violet-700 ring-violet-200' : finding.status === 'Day off' ? 'bg-sky-50 text-sky-700 ring-sky-200' : finding.status === 'Approved leave' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-50 text-slate-700 ring-slate-200'"
+                                              x-text="finding.status"></span>
+                                        <span x-show="selectedType !== 'Daily status'" class="flex flex-wrap items-center gap-2">
                                             <span x-show="selectedType === 'Late'" class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700 ring-1 ring-inset ring-red-200">
                                                 <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>
                                                 Late
@@ -195,7 +200,7 @@
                     </table>
                 </div>
             </div>
-            <div x-show="selected.length > 0" class="border-t border-slate-100 px-6 py-4">
+            <div x-show="selected.length > 0 && selectedType !== 'Daily status'" class="border-t border-slate-100 px-6 py-4">
                 <div class="flex flex-wrap items-center gap-3">
                     <label for="nte-format" class="text-sm font-semibold text-slate-700">Format</label>
                     <select id="nte-format" x-model="nteFormat" class="rounded-xl border-slate-200 text-sm">

@@ -43,14 +43,37 @@ it('graphs weekly late, absence, and half day findings with an employee choice',
 
     $late = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'tardiness']))->assertOk()
         ->assertSee('Analytics report')->assertSee('Late trend')->assertSee('<polyline', false);
-    expect(array_column($late->viewData('weeks'), 'count'))->toBe([1, 1]);
+    expect(array_column($late->viewData('periods'), 'count'))->toBe([1, 1]);
     $absence = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'absence']))->assertOk();
-    expect(array_column($absence->viewData('weeks'), 'count'))->toBe([1, 0]);
+    expect(array_column($absence->viewData('periods'), 'count'))->toBe([1, 0]);
     $halfDay = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'half_day']))->assertOk();
-    expect(array_column($halfDay->viewData('weeks'), 'count'))->toBe([1, 1]);
+    expect(array_column($halfDay->viewData('periods'), 'count'))->toBe([1, 1]);
     $oneEmployee = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'half_day', 'employee_id' => $employee->id]))->assertOk();
-    expect(array_column($oneEmployee->viewData('weeks'), 'count'))->toBe([1, 0]);
+    expect(array_column($oneEmployee->viewData('periods'), 'count'))->toBe([1, 0]);
     expect($oneEmployee->viewData('total'))->toBe(1);
+});
+
+it('groups the same findings by day, week, month, or year', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    HrEmployee::factory()->create(['bio_id' => '220003', 'hire_date' => '2025-01-01',
+        'scheduled_workdays' => ['Monday', 'Wednesday', 'Thursday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    DB::table('mmc_attendance_punches')->insert([
+        ['employee_id' => '220003', 'punched_at' => '2025-12-31 08:30:00', 'punch_code' => 0],
+        ['employee_id' => '220003', 'punched_at' => '2026-01-01 08:30:00', 'punch_code' => 0],
+        ['employee_id' => '220003', 'punched_at' => '2026-01-05 08:30:00', 'punch_code' => 0],
+    ]);
+    $dates = ['metric' => 'tardiness', 'start_date' => '2025-12-30', 'end_date' => '2026-01-06'];
+
+    $daily = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'daily']))->assertOk()->assertSee('Daily findings');
+    expect(array_column($daily->viewData('periods'), 'count'))->toBe([0, 1, 1, 0, 0, 0, 1, 0]);
+    $weekly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'weekly']))->assertOk()->assertSee('Weekly findings');
+    expect(array_column($weekly->viewData('periods'), 'count'))->toBe([2, 1]);
+    $monthly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'monthly']))->assertOk()->assertSee('Monthly findings');
+    expect(array_column($monthly->viewData('periods'), 'count'))->toBe([1, 2]);
+    $yearly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'yearly']))->assertOk()->assertSee('Yearly findings');
+    expect(array_column($yearly->viewData('periods'), 'count'))->toBe([1, 2]);
+    expect(array_column($yearly->viewData('periods'), 'label'))->toBe(['2025', '2026']);
 });
 
 it('restricts attendance analytics to MMC HR users', function (string $role, string $company) {
@@ -63,7 +86,8 @@ it('validates attendance analytics choices and the report date range', function 
     $this->signInMI($this->miUser('HR', 'MMC'));
 
     $this->get(route('hr.attendance-analytics.index', ['metric' => 'unknown']))->assertSessionHasErrors('metric');
+    $this->get(route('hr.attendance-analytics.index', ['interval' => 'hourly']))->assertSessionHasErrors('interval');
     $this->get(route('hr.attendance-analytics.index', ['employee_id' => 999999]))->assertSessionHasErrors('employee_id');
     $this->get(route('hr.attendance-analytics.index', ['start_date' => '2026-12-16', 'end_date' => '2026-12-15']))->assertSessionHasErrors('end_date');
-    $this->get(route('hr.attendance-analytics.index', ['start_date' => '2025-12-01', 'end_date' => '2026-12-16']))->assertStatus(422);
+    $this->get(route('hr.attendance-analytics.index', ['interval' => 'daily', 'start_date' => '2025-12-01', 'end_date' => '2026-12-16']))->assertStatus(422);
 });

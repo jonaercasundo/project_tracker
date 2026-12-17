@@ -1,6 +1,6 @@
 <x-project_app-layout>
     <div class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8"
-         x-data="{ selected: [], selectedType: '', employeeName: '', nteUrl: '', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
+         x-data="{ selected: [], selectedType: '', employeeName: '', nteUrl: '', nteFormat: 'pdf', settingsOpen: @js($errors->has('first_cutoff_day') || $errors->has('second_cutoff_day')) }">
         <div>
             <a href="{{ route('hr.index') }}" class="text-xs font-bold text-blue-700">← Human Resources</a>
             <h1 class="mt-4 text-2xl font-extrabold tracking-tight text-slate-900">Compliance report</h1>
@@ -186,7 +186,14 @@
                 </div>
             </div>
             <div x-show="selected.length > 0" class="border-t border-slate-100 px-6 py-4">
-                <a x-bind:href="nteUrl" class="inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Download draft NTE PDF</a>
+                <div class="flex flex-wrap items-center gap-3">
+                    <label for="nte-format" class="text-sm font-semibold text-slate-700">Format</label>
+                    <select id="nte-format" x-model="nteFormat" class="rounded-xl border-slate-200 text-sm">
+                        <option value="pdf">PDF</option>
+                        <option value="word">Word (.docx)</option>
+                    </select>
+                    <a x-bind:href="nteUrl + '&format=' + nteFormat" class="inline-flex rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Download draft NTE</a>
+                </div>
                 <p class="mt-2 text-xs text-slate-500">Draft for HR review. This does not approve or deliver a notice.</p>
             </div>
         </dialog>

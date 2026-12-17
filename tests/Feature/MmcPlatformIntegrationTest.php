@@ -448,7 +448,7 @@ it('queues a refresh for the selected saved masterlist program', function () {
     Queue::assertPushed(SyncMmcPlatformProject::class, 1);
 });
 
-it('queues nightly refreshes for linked masterlist programs only', function () {
+it('queues scheduled refreshes for linked masterlist programs only', function () {
     mmcPlatformUser();
     $companyId = (int) auth()->user()->currentCompany()->getKey();
     $trackerProjectId = mmcTrackerProject();

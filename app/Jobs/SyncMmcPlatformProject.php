@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Services\MmcPlatformApiClient;
 use App\Services\TrackerUpdateBroadcaster;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 use UnexpectedValueException;
 
-class SyncMmcPlatformProject implements ShouldQueue
+class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
@@ -31,6 +32,8 @@ class SyncMmcPlatformProject implements ShouldQueue
 
     public bool $failOnTimeout = true;
 
+    public int $uniqueFor = 3600;
+
     /** @param array{program_id: string, tracker_project_id: int, program_name?: ?string, program_info?: ?array} $data */
     public function __construct(
         private string $statusKey,
@@ -43,6 +46,11 @@ class SyncMmcPlatformProject implements ShouldQueue
     public static function statusKey(int $companyId, int $userId, string $syncId): string
     {
         return "mmc-platform-sync:{$companyId}:{$userId}:{$syncId}";
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->companyId.':'.$this->data['program_id'];
     }
 
     public function handle(MmcPlatformApiClient $client): void

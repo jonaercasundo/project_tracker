@@ -190,9 +190,14 @@
                     </div>
                 </section>
 
-                <div class="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-3 text-sm text-slate-600">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-y border-slate-100 py-3 text-sm text-slate-600">
                     <p><span class="font-semibold text-slate-900">{{ $snapshot->program_name ?: 'Program '.$snapshot->program_id }}</span> · Tracker project: {{ $trackerProjectName ?: 'Not assigned' }} · {{ number_format($rows->total()) }} records{{ filled($filters['search'] ?? null) ? ' matching search' : '' }}</p>
-                    <p>Last synced {{ \Illuminate\Support\Carbon::parse($snapshot->synced_at)->format('M j, Y g:i A') }}</p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <p>Last synced {{ \Illuminate\Support\Carbon::parse($snapshot->synced_at)->format('M j, Y g:i A') }}</p>
+                        @if ($snapshot->tracker_project_id !== null)
+                            <a href="{{ route('integrations.mmc-platform.masterlist.received-docs', ['program_id' => $snapshot->program_id, 'search' => $filters['search'] ?? null]) }}" class="inline-flex items-center justify-center rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 hover:border-blue-400 hover:bg-blue-50">Download received docs (Excel)</a>
+                        @endif
+                    </div>
                 </div>
 
                 @if ($rows->isEmpty())

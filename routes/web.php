@@ -132,6 +132,9 @@ Route::middleware(['auth', 'active.user'])->group(function () {
     Route::get('/integrations/mmc-platform/masterlist', [MmcPlatformMasterlistController::class, 'index'])
         ->middleware(['company.context:MMC', 'role:user,Administrator'])
         ->name('integrations.mmc-platform.masterlist');
+    Route::get('/integrations/mmc-platform/masterlist/received-docs', [MmcPlatformMasterlistController::class, 'exportReceivedDocs'])
+        ->middleware(['company.context:MMC', 'role:user,Administrator'])
+        ->name('integrations.mmc-platform.masterlist.received-docs');
     Route::post('/integrations/mmc-platform/masterlist/returned-to-office-at', [MmcPlatformMasterlistController::class, 'updateReturnedToOfficeAt'])
         ->middleware(['company.context:MMC', 'role:user,Administrator'])
         ->name('integrations.mmc-platform.masterlist.returned-to-office-at');

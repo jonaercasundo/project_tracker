@@ -37,7 +37,7 @@ class HrComplianceReportBuilder
 
         $report = [];
         foreach ($employees as $employee) {
-            $details = ['tardiness' => [], 'absence' => [], 'undertime' => [], 'possible_awol' => []];
+            $details = ['tardiness' => [], 'absence' => [], 'undertime' => [], 'possible_awol' => [], 'half_day' => []];
             if (! $employee->bio_id || empty($employee->scheduled_workdays)) {
                 $report[$employee->id] = $details;
 
@@ -84,7 +84,10 @@ class HrComplianceReportBuilder
                 if ($day->lessThan($start)) {
                     continue;
                 }
-                $isHalfDay = false;
+                $noon = CarbonImmutable::parse($date.' 12:00:00');
+                $isHalfDay = $clockIn && $employee->scheduled_start_time
+                    && CarbonImmutable::parse($date.' '.$employee->scheduled_start_time)->lessThan($noon)
+                    && CarbonImmutable::parse($clockIn->punched_at)->greaterThanOrEqualTo($noon);
                 if ($clockIn && $clockOut && $employee->scheduled_start_time && $employee->scheduled_end_time) {
                     $scheduledStart = CarbonImmutable::parse($date.' '.$employee->scheduled_start_time);
                     $scheduledEnd = CarbonImmutable::parse($date.' '.$employee->scheduled_end_time);
@@ -94,7 +97,10 @@ class HrComplianceReportBuilder
                     $scheduledMinutes = $scheduledStart->diffInMinutes($scheduledEnd);
                     $workedMinutes = CarbonImmutable::parse($clockIn->punched_at)
                         ->diffInMinutes(CarbonImmutable::parse($clockOut->punched_at), false);
-                    $isHalfDay = $scheduledMinutes > 0 && $workedMinutes >= 0 && $workedMinutes < $scheduledMinutes / 2;
+                    $isHalfDay = $isHalfDay || ($scheduledMinutes > 0 && $workedMinutes >= 0 && $workedMinutes < $scheduledMinutes / 2);
+                }
+                if ($isHalfDay) {
+                    $details['half_day'][] = ['date' => $date];
                 }
                 if ($clockIn && $employee->scheduled_start_time) {
                     $minutes = (int) CarbonImmutable::parse($date.' '.$employee->scheduled_start_time)

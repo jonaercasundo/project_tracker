@@ -30,6 +30,7 @@ use App\Http\Controllers\DeliveryReturnController;
 use App\Http\Controllers\DuplicateDrCleanupController;
 use App\Http\Controllers\EntryController;
 use App\Http\Controllers\Finance_Item;
+use App\Http\Controllers\HrAttendanceAnalyticsController;
 use App\Http\Controllers\HrAttendanceCaseController;
 use App\Http\Controllers\HrComplianceReportController;
 use App\Http\Controllers\HrEmployeeController;
@@ -573,6 +574,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
         });
     });
     Route::middleware(['company.context:MMC', 'role:HR'])->group(function (): void {
+        Route::get('/hr/attendance-analytics', [HrAttendanceAnalyticsController::class, 'index'])->name('hr.attendance-analytics.index');
         Route::get('/hr/compliance-report', [HrComplianceReportController::class, 'index'])->name('hr.compliance-report.index');
         Route::get('/hr/compliance-report/{employee}/nte', [HrComplianceReportController::class, 'nte'])->name('hr.compliance-report.nte');
         Route::put('/hr/compliance-report/cutoff-settings', [HrComplianceReportController::class, 'updateCutoffSettings'])->name('hr.compliance-report.cutoff-settings.update');

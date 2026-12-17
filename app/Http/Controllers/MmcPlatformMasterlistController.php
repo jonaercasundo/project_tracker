@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\SyncMmcPlatformProject;
+use App\Services\MmcReceivedDocsExport;
 use App\Services\TrackerUpdateBroadcaster;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class MmcPlatformMasterlistController extends Controller
 {
@@ -311,6 +313,48 @@ class MmcPlatformMasterlistController extends Controller
         return redirect()
             ->route('integrations.mmc-platform.masterlist', ['program_id' => $snapshot->program_id])
             ->with('deliveryStatusSync', $message);
+    }
+
+    public function exportReceivedDocs(Request $request, MmcReceivedDocsExport $export): StreamedResponse
+    {
+        $filters = $request->validate([
+            'program_id' => ['required', 'string', 'max:255'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+        abort_unless(Schema::hasTable('mmc_platform_masterlist_records'), 503, 'The synced masterlist is not available.');
+
+        $companyId = (int) $request->user()->currentCompany()->getKey();
+        $snapshot = DB::table('mmc_platform_project_syncs')
+            ->where('company_id', $companyId)
+            ->where('program_id', $filters['program_id'])
+            ->first(['program_id', 'tracker_project_id']);
+        abort_if($snapshot === null, 404);
+        abort_if($snapshot->tracker_project_id === null, 422, 'Assign this program to a Tracker project before downloading received docs.');
+
+        $records = DB::table('mmc_platform_masterlist_records')
+            ->where('company_id', $companyId)
+            ->where('tracker_project_id', $snapshot->tracker_project_id)
+            ->where('source_program_id', $snapshot->program_id)
+            ->whereNotNull('received_by')
+            ->whereRaw("TRIM(received_by) <> ''");
+        $search = trim((string) ($filters['search'] ?? ''));
+        if ($search !== '') {
+            $records->where(function ($query) use ($search): void {
+                foreach (array_keys(self::COLUMNS) as $column) {
+                    $query->orWhere(match ($column) {
+                        'updated_at' => 'source_updated_at',
+                        'project_id' => 'tracker_project_id',
+                        default => $column,
+                    }, 'like', '%'.$search.'%');
+                }
+            });
+        }
+
+        $filename = 'received-docs-'.Str::slug($snapshot->program_id).'-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->streamDownload(function () use ($export, $records, $snapshot): void {
+            $export->write($records, self::COLUMNS, (int) $snapshot->tracker_project_id);
+        }, $filename, ['Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 
     public function index(Request $request): View

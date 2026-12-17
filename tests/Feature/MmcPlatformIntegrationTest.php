@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\MIWorkflowTestCase;
 
 class MmcPlatformIntegrationTestCase extends MIWorkflowTestCase
@@ -817,6 +818,71 @@ it('displays saved MMC masterlist records from the selected company snapshot', f
     ]))->viewData('rows')->getCollection()->pluck('school_name')->all();
 
     expect($sortedRows)->toBe(['Beta Elementary', 'Alpha Elementary']);
+});
+
+it('downloads received masterlist records as Excel for the selected program and search', function () {
+    mmcPlatformUser();
+    $companyId = auth()->user()->currentCompany()->getKey();
+    $trackerProjectId = mmcTrackerProject();
+    $syncedAt = now();
+    DB::table('mmc_platform_project_syncs')->insert([
+        'company_id' => $companyId,
+        'program_id' => 'program-123',
+        'tracker_project_id' => $trackerProjectId,
+        'program_name' => 'SME 2',
+        'program_info' => '{}',
+        'records' => '{}',
+        'entity_counts' => '{}',
+        'record_count' => 4,
+        'synced_at' => $syncedAt,
+        'created_at' => $syncedAt,
+        'updated_at' => $syncedAt,
+    ]);
+    foreach ([
+        ['delivery_id' => 'received-1', 'school_name' => 'Alpha School', 'received_by' => 'ZIPPORAH A. MIRA'],
+        ['delivery_id' => 'received-2', 'school_name' => 'Beta School', 'received_by' => 'Maria Santos'],
+        ['delivery_id' => 'blank-1', 'school_name' => 'Alpha School', 'received_by' => '   '],
+        ['delivery_id' => 'other-program', 'school_name' => 'Alpha School', 'received_by' => 'Other Person', 'source_program_id' => 'other-program'],
+    ] as $record) {
+        DB::table('mmc_platform_masterlist_records')->insert(array_merge([
+            'company_id' => $companyId,
+            'tracker_project_id' => $trackerProjectId,
+            'source_program_id' => 'program-123',
+            'school_id' => '1001',
+            'created_at' => $syncedAt,
+            'updated_at' => $syncedAt,
+        ], $record));
+    }
+
+    $this->get(route('integrations.mmc-platform.masterlist', ['program_id' => 'program-123', 'search' => 'Alpha']))
+        ->assertOk()
+        ->assertSee('Download received docs (Excel)')
+        ->assertSee(e(route('integrations.mmc-platform.masterlist.received-docs', ['program_id' => 'program-123', 'search' => 'Alpha'])), false);
+
+    $response = $this->get(route('integrations.mmc-platform.masterlist.received-docs', ['program_id' => 'program-123', 'search' => 'Alpha']))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $path = tempnam(sys_get_temp_dir(), 'received-docs-');
+
+    try {
+        file_put_contents($path, $response->streamedContent());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+        $headings = array_values($sheet->rangeToArray('A1:AF1')[0]);
+        expect($headings)->toContain('Received By', 'DR No.', 'School Name');
+        expect($sheet->getHighestDataRow())->toBe(2);
+        expect((string) $sheet->getCell('E2')->getValue())->toBe('1001');
+        expect((string) $sheet->getCell('F2')->getValue())->toBe('Alpha School');
+        expect((string) $sheet->getCell('V2')->getValue())->toBe('ZIPPORAH A. MIRA');
+    } finally {
+        unlink($path);
+    }
+});
+
+it('rejects received docs downloads for an unknown program', function () {
+    mmcPlatformUser();
+
+    $this->get(route('integrations.mmc-platform.masterlist.received-docs', ['program_id' => 'unknown']))
+        ->assertNotFound();
 });
 
 it('preserves a saved project when a later sync page fails', function () {

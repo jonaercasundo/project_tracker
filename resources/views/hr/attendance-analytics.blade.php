@@ -101,7 +101,7 @@
             @if ($total === 0)
                 <p class="mt-2 text-sm text-slate-500">No {{ strtolower($metricLabel) }} findings were recorded in this selection.</p>
             @endif
-            <p class="mt-4 text-xs text-slate-500">Counts are review indicators based on scheduled workdays, recorded punches, and approved leave. The first and last chart periods may be partial. Lower counts suggest improvement; verify records before making an HR decision. Half day means clocking in at or after noon for a morning shift, or recording less than half the scheduled shift.</p>
+            <p class="mt-4 text-xs text-slate-500">Counts are review indicators based on scheduled workdays, recorded punches, approved leave, and configured holidays. The first and last chart periods may be partial. Lower counts suggest improvement; verify records before making an HR decision. Half day means clocking in at or after noon for a morning shift, or recording less than half the scheduled shift.</p>
         </section>
 
         <details class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

@@ -6,6 +6,7 @@ use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
+use App\Models\HrHoliday;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -20,11 +21,14 @@ class HrAttendanceCaseEvaluator
         if ($policies->isEmpty()) {
             return compact('created', 'skipped');
         }
+        $from = $through->subDays(min(90, $policies->max('review_period_days') ?? 1) - 1);
+        $holidays = HrHoliday::query()->whereBetween('holiday_on', [$from->toDateString(), $through->toDateString()])
+            ->where('type', '!=', 'special_working')->get(['holiday_on'])
+            ->keyBy(fn (HrHoliday $holiday): string => $holiday->holiday_on);
         foreach (HrEmployee::query()->where('status', 'active')->whereNotNull('bio_id')->cursor() as $employee) {
             if (empty($employee->scheduled_workdays)) {
                 continue;
             }
-            $from = $through->subDays(min(90, $policies->max('review_period_days') ?? 1) - 1);
             $leaves = HrApprovedLeave::query()->where('hr_employee_id', $employee->id)
                 ->whereDate('starts_on', '<=', $through->toDateString())->whereDate('ends_on', '>=', $from->toDateString())->get();
             $punches = DB::table('mmc_attendance_punches')->where('employee_id', $employee->bio_id)
@@ -35,6 +39,7 @@ class HrAttendanceCaseEvaluator
                 $day = $date->toDateString();
                 if (! in_array($date->format('l'), $employee->scheduled_workdays, true)
                     || $date->lessThan($employee->hire_date?->toImmutable() ?? $from)
+                    || $holidays->has($day)
                     || $leaves->contains(fn (HrApprovedLeave $leave): bool => $leave->starts_on->toDateString() <= $day && $leave->ends_on->toDateString() >= $day)) {
                     continue;
                 }

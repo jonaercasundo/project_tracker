@@ -6,6 +6,7 @@ use App\Models\HrApprovedLeave;
 use App\Models\HrAttendanceCase;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
+use App\Models\HrHoliday;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ class HrComplianceReportBuilder
      * @param  Collection<int, HrEmployee>  $employees
      * @return array<int, array<string, list<array<string, mixed>>>>
      */
-    public function build(Collection $employees, CarbonImmutable $start, CarbonImmutable $end): array
+    public function build(Collection $employees, CarbonImmutable $start, CarbonImmutable $end, bool $includeDailyStatus = false): array
     {
         $employeeIds = $employees->pluck('id')->all();
         $bioIds = $employees->pluck('bio_id')->filter()->all();
@@ -27,6 +28,9 @@ class HrComplianceReportBuilder
         $leaves = HrApprovedLeave::query()->whereIn('hr_employee_id', $employeeIds)
             ->whereDate('starts_on', '<=', $end->toDateString())
             ->whereDate('ends_on', '>=', $calculationStart->toDateString())->get()->groupBy('hr_employee_id');
+        $holidays = HrHoliday::query()->whereBetween('holiday_on', [$calculationStart->toDateString(), $end->toDateString()])
+            ->where('type', '!=', 'special_working')->get(['holiday_on', 'name'])
+            ->keyBy(fn (HrHoliday $holiday): string => $holiday->holiday_on);
         $punches = DB::table('mmc_attendance_punches')->whereIn('employee_id', $bioIds)
             ->whereBetween('punched_at', [$calculationStart->toDateString().' 00:00:00', $end->addDay()->toDateString().' 23:59:59'])
             ->orderBy('punched_at')->get()->groupBy('employee_id');
@@ -37,21 +41,40 @@ class HrComplianceReportBuilder
 
         $report = [];
         foreach ($employees as $employee) {
-            $details = ['tardiness' => [], 'absence' => [], 'undertime' => [], 'possible_awol' => [], 'half_day' => []];
-            if (! $employee->bio_id || empty($employee->scheduled_workdays)) {
+            $details = ['tardiness' => [], 'absence' => [], 'undertime' => [], 'possible_awol' => [], 'half_day' => [], 'daily_status' => []];
+            if (empty($employee->scheduled_workdays)) {
                 $report[$employee->id] = $details;
 
                 continue;
             }
-            $employeePunches = ($punches->get($employee->bio_id) ?? collect())
+            $employeePunches = ($employee->bio_id ? $punches->get($employee->bio_id, collect()) : collect())
                 ->groupBy(fn (object $punch): string => substr($punch->punched_at, 0, 10));
             $employeeLeaves = $leaves->get($employee->id, collect());
             $absenceDates = [];
             for ($day = $calculationStart; $day->lessThanOrEqualTo($end); $day = $day->addDay()) {
                 $date = $day->toDateString();
-                if (! in_array($day->format('l'), $employee->scheduled_workdays, true)
-                    || $day->lessThan($employee->hire_date?->toImmutable() ?? $calculationStart)
-                    || $employeeLeaves->contains(fn (HrApprovedLeave $leave): bool => $leave->starts_on->toDateString() <= $date && $leave->ends_on->toDateString() >= $date)) {
+                if ($day->lessThan($employee->hire_date?->toImmutable() ?? $calculationStart)) {
+                    continue;
+                }
+                if ($holidays->has($date)) {
+                    if ($includeDailyStatus && $day->greaterThanOrEqualTo($start)) {
+                        $details['daily_status'][] = $this->status($date, 'Holiday', $holidays->get($date)->name);
+                    }
+
+                    continue;
+                }
+                if (! in_array($day->format('l'), $employee->scheduled_workdays, true)) {
+                    if ($includeDailyStatus && $day->greaterThanOrEqualTo($start)) {
+                        $details['daily_status'][] = $this->status($date, 'Day off', 'Not a scheduled workday.');
+                    }
+
+                    continue;
+                }
+                if ($employeeLeaves->contains(fn (HrApprovedLeave $leave): bool => $leave->starts_on->toDateString() <= $date && $leave->ends_on->toDateString() >= $date)) {
+                    if ($includeDailyStatus && $day->greaterThanOrEqualTo($start)) {
+                        $details['daily_status'][] = $this->status($date, 'Approved leave', 'Approved leave covers this date.');
+                    }
+
                     continue;
                 }
                 $dayPunches = $employeePunches->get($date, collect());
@@ -68,9 +91,14 @@ class HrComplianceReportBuilder
                     if ($day->lessThan($start)) {
                         continue;
                     }
-                    $details['absence'][] = $this->detail($employee, 'absence', $date, 'No punch',
-                        'No punch on a scheduled workday; verify attendance and approved leave.', $cases, null, null);
-                    if ($awolPolicy?->enabled) {
+                    $reason = $employee->bio_id
+                        ? 'No punch on a scheduled workday; verify attendance and approved leave.'
+                        : 'No biometric ID assigned; verify attendance manually.';
+                    if ($includeDailyStatus) {
+                        $details['daily_status'][] = $this->status($date, 'Absent', $reason);
+                    }
+                    $details['absence'][] = $this->detail($employee, 'absence', $date, 'No punch', $reason, $cases, null, null);
+                    if ($awolPolicy?->enabled && $employee->bio_id) {
                         $windowStart = $day->subDays($awolPolicy->review_period_days - 1)->toDateString();
                         $occurrences = count(array_filter($absenceDates, fn (string $missing): bool => $missing >= $windowStart));
                         if ($occurrences >= $awolPolicy->threshold_occurrences) {
@@ -83,6 +111,9 @@ class HrComplianceReportBuilder
                 }
                 if ($day->lessThan($start)) {
                     continue;
+                }
+                if ($includeDailyStatus) {
+                    $details['daily_status'][] = $this->status($date, 'Punch recorded', 'Attendance punches recorded for this day.', $clockIn, $clockOut);
                 }
                 $noon = CarbonImmutable::parse($date.' 12:00:00');
                 $isHalfDay = $clockIn && $employee->scheduled_start_time
@@ -128,6 +159,14 @@ class HrComplianceReportBuilder
         }
 
         return $report;
+    }
+
+    /** @return array{date:string,status:string,reason:string,time_in:?string,time_out:?string} */
+    private function status(string $date, string $status, string $reason, ?object $clockIn = null, ?object $clockOut = null): array
+    {
+        return ['date' => $date, 'status' => $status, 'reason' => $reason,
+            'time_in' => $clockIn ? substr($clockIn->punched_at, 11, 5) : null,
+            'time_out' => $clockOut ? substr($clockOut->punched_at, 11, 5) : null];
     }
 
     /**

@@ -38,14 +38,15 @@ class HrAttendanceAnalyticsController extends Controller
         abort_if($start->greaterThan($end) || $start->diffInDays($end) > $maxRangeDays, 422, 'Choose a shorter date range for this interval.');
 
         $metric = $filters['metric'] ?? 'tardiness';
-        $employees = HrEmployee::query()->orderBy('full_name')->get(['id', 'full_name']);
+        $employees = HrEmployee::query()->whereJsonLength('scheduled_workdays', '>', 0)
+            ->orderBy('full_name')->get(['id', 'full_name']);
         $periods = [];
         for ($period = $this->periodStart($start, $interval); $period->lessThanOrEqualTo($end); $period = $this->nextPeriod($period, $interval)) {
             $key = $period->toDateString();
             $periods[$key] = ['start' => $key, 'label' => $this->periodLabel($period, $interval), 'count' => 0];
         }
 
-        $employeeQuery = HrEmployee::query();
+        $employeeQuery = HrEmployee::query()->whereJsonLength('scheduled_workdays', '>', 0);
         if (! empty($filters['employee_id'])) {
             $employeeQuery->whereKey($filters['employee_id']);
         }

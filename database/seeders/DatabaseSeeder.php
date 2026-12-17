@@ -27,6 +27,7 @@ class DatabaseSeeder extends Seeder
             AdminUserSeeder::class,
             BillingPermissionSeeder::class,
             DeliveryAuditPermissionSeeder::class,
+            PhilippineHolidaySeeder::class,
         ]);
     }
 }

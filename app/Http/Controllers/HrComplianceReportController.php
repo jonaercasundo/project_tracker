@@ -49,24 +49,25 @@ class HrComplianceReportController extends Controller
         $end = CarbonImmutable::parse($filters['end_date'] ?? now('Asia/Manila')->subDay()->toDateString());
         $start = CarbonImmutable::parse($filters['start_date'] ?? $end->subDays(29)->toDateString());
         abort_if($start->diffInDays($end) > 366, 422, 'Choose a date range of 366 days or less.');
-        $employeeQuery = HrEmployee::query();
+        $employeeQuery = HrEmployee::query()->whereJsonLength('scheduled_workdays', '>', 0);
         if (! empty($filters['finding_type'])) {
             $matchingEmployeeIds = [];
-            HrEmployee::query()->chunkById(100, function (Collection $employeeChunk) use ($builder, $start, $end, $filters, &$matchingEmployeeIds): void {
-                $findings = $builder->build($employeeChunk, $start, $end);
-                foreach ($employeeChunk as $employee) {
-                    if (count($findings[$employee->id][$filters['finding_type']]) >= (int) $filters['frequency']) {
-                        $matchingEmployeeIds[] = $employee->id;
+            HrEmployee::query()->whereJsonLength('scheduled_workdays', '>', 0)
+                ->chunkById(100, function (Collection $employeeChunk) use ($builder, $start, $end, $filters, &$matchingEmployeeIds): void {
+                    $findings = $builder->build($employeeChunk, $start, $end);
+                    foreach ($employeeChunk as $employee) {
+                        if (count($findings[$employee->id][$filters['finding_type']]) >= (int) $filters['frequency']) {
+                            $matchingEmployeeIds[] = $employee->id;
+                        }
                     }
-                }
-            });
+                });
             $employeeQuery->whereIn('id', $matchingEmployeeIds);
         }
         $employees = $employeeQuery->orderBy('full_name')->orderBy('id')->paginate(25)->appends($filters);
 
         return view('hr.compliance-report', [
             'employees' => $employees,
-            'findings' => $builder->build($employees->getCollection(), $start, $end),
+            'findings' => $builder->build($employees->getCollection(), $start, $end, true),
             'filters' => ['start_date' => $start->toDateString(), 'end_date' => $end->toDateString(),
                 'finding_type' => $filters['finding_type'] ?? '', 'frequency' => $filters['frequency'] ?? '',
                 'cutoff_type' => $filters['cutoff_type'] ?? '',

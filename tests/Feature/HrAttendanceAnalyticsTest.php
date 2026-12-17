@@ -15,7 +15,8 @@ beforeEach(function () {
         '2026_12_15_091346_create_hr_employees_table',
         '2026_12_15_095228_add_additional_positions_to_hr_employees_table',
         '2026_12_16_053125_add_work_schedule_to_hr_employees_table',
-        '2026_12_16_055313_create_hr_attendance_policy_tables'] as $migration) {
+        '2026_12_16_055313_create_hr_attendance_policy_tables',
+        '2026_12_17_065534_create_hr_holidays_table'] as $migration) {
         (require database_path("migrations/$migration.php"))->up();
     }
 });
@@ -26,6 +27,7 @@ it('graphs weekly late, absence, and half day findings with an employee choice',
         'scheduled_workdays' => ['Monday', 'Tuesday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '16:00']);
     HrEmployee::factory()->create(['bio_id' => '220002', 'hire_date' => '2026-12-01',
         'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '16:00']);
+    HrEmployee::factory()->create(['full_name' => 'Unscheduled Analytics Staff', 'bio_id' => null]);
     DB::table('mmc_attendance_punches')->insert([
         ['employee_id' => '220001', 'punched_at' => '2026-12-07 12:30:00', 'punch_code' => 0],
         ['employee_id' => '220001', 'punched_at' => '2026-12-07 16:00:00', 'punch_code' => 1],
@@ -42,7 +44,8 @@ it('graphs weekly late, absence, and half day findings with an employee choice',
     $dates = ['start_date' => '2026-12-07', 'end_date' => '2026-12-16'];
 
     $late = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'tardiness']))->assertOk()
-        ->assertSee('Analytics report')->assertSee('Late trend')->assertSee('<polyline', false);
+        ->assertSee('Analytics report')->assertSee('Late trend')->assertSee('<polyline', false)
+        ->assertDontSee('Unscheduled Analytics Staff');
     expect(array_column($late->viewData('periods'), 'count'))->toBe([1, 1]);
     $absence = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'absence']))->assertOk();
     expect(array_column($absence->viewData('periods'), 'count'))->toBe([1, 0]);

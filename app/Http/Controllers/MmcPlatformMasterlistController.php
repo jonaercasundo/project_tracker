@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\SyncMmcPlatformProject;
+use App\Services\TrackerUpdateBroadcaster;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -166,6 +167,82 @@ class MmcPlatformMasterlistController extends Controller
         return redirect()
             ->route('integrations.mmc-platform.masterlist', ['program_id' => $snapshot->program_id])
             ->with('returnedToOfficeAtUpdate', $message);
+    }
+
+    public function updateReceiptDetails(Request $request, TrackerUpdateBroadcaster $broadcaster): RedirectResponse
+    {
+        abort_unless(Schema::hasTable('mmc_platform_masterlist_receipt_overrides'), 503, 'Masterlist receipt entry storage is not ready.');
+
+        $validated = $request->validate([
+            'program_id' => ['required', 'string', 'max:255'],
+            'school_ids' => ['required', 'string', 'max:20000'],
+            'received_by' => ['nullable', 'string', 'max:1000'],
+            'receiver_designation' => ['nullable', 'string', 'max:1000'],
+            'inspected_by' => ['nullable', 'string', 'max:1000'],
+            'inspector_designation' => ['nullable', 'string', 'max:1000'],
+            'date_received' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+        $schoolIds = collect(preg_split('/[,;\s]+/u', trim($validated['school_ids']), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->map(fn (string $schoolId): string => trim($schoolId))
+            ->filter()
+            ->unique()
+            ->values();
+        if ($schoolIds->isEmpty() || $schoolIds->count() > 500) {
+            throw ValidationException::withMessages(['school_ids' => 'Enter between 1 and 500 School IDs.']);
+        }
+
+        $changes = collect(self::COLUMNS)
+            ->only(SyncMmcPlatformProject::RECEIPT_FIELDS)
+            ->keys()
+            ->filter(fn (string $field): bool => filled($validated[$field] ?? null))
+            ->mapWithKeys(fn (string $field): array => [$field => trim($validated[$field])])
+            ->all();
+        if ($changes === []) {
+            throw ValidationException::withMessages(['received_by' => 'Enter at least one receipt detail to save.']);
+        }
+
+        $companyId = (int) $request->user()->currentCompany()->getKey();
+        $snapshot = DB::table('mmc_platform_project_syncs')
+            ->where('company_id', $companyId)
+            ->where('program_id', $validated['program_id'])
+            ->first(['program_id', 'tracker_project_id']);
+        abort_if($snapshot === null, 404);
+        abort_if($snapshot->tracker_project_id === null, 422, 'Assign this program to a Tracker project before saving receipt details.');
+
+        $records = DB::table('mmc_platform_masterlist_records')
+            ->where('company_id', $companyId)
+            ->where('tracker_project_id', $snapshot->tracker_project_id)
+            ->where('source_program_id', $snapshot->program_id)
+            ->whereIn('school_id', $schoolIds);
+        $matchedSchoolIds = (clone $records)->distinct()->pluck('school_id');
+        $updatedCount = 0;
+        DB::transaction(function () use ($companyId, $snapshot, $matchedSchoolIds, $changes, &$updatedCount): void {
+            foreach ($matchedSchoolIds as $schoolId) {
+                DB::table('mmc_platform_masterlist_receipt_overrides')->updateOrInsert(
+                    ['company_id' => $companyId, 'source_program_id' => $snapshot->program_id, 'school_id' => $schoolId],
+                    [...$changes, 'updated_at' => now()],
+                );
+                $updatedCount += DB::table('mmc_platform_masterlist_records')
+                    ->where('company_id', $companyId)
+                    ->where('tracker_project_id', $snapshot->tracker_project_id)
+                    ->where('source_program_id', $snapshot->program_id)
+                    ->where('school_id', $schoolId)
+                    ->update([...$changes, 'updated_at' => now()]);
+            }
+        });
+
+        if ($updatedCount > 0) {
+            $broadcaster->forCompany($companyId, ['mmc-platform-report']);
+        }
+        $message = "Saved receipt details for {$updatedCount} masterlist record(s).";
+        $missingCount = $schoolIds->diff($matchedSchoolIds)->count();
+        if ($missingCount > 0) {
+            $message .= " No records matched {$missingCount} School ID(s).";
+        }
+
+        return redirect()
+            ->route('integrations.mmc-platform.masterlist', ['program_id' => $snapshot->program_id])
+            ->with('receiptDetailsUpdate', $message);
     }
 
     public function syncDeliveredToDeliveryDatabase(Request $request): RedirectResponse

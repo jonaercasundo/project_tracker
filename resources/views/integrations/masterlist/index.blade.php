@@ -141,6 +141,46 @@
                     </div>
                 </section>
 
+                <section x-data="{ open: @js($errors->hasAny(['school_ids', 'received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received']) || session()->has('receiptDetailsUpdate')) }" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h2 class="text-sm font-semibold text-slate-900">Enter receipt details by School ID</h2>
+                            <p class="mt-1 text-sm text-slate-600">Save the entered fields to every matching masterlist record in this program. Saved entries remain after MMC sync.</p>
+                        </div>
+                        <button type="button" @click="open = !open" :aria-expanded="open.toString()" aria-controls="receipt-details-form" class="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:border-blue-500 hover:text-blue-700">Enter receipt details</button>
+                    </div>
+                    <div x-cloak x-show="open" x-transition.opacity id="receipt-details-form" class="mt-4 border-t border-slate-200 pt-4">
+                        @if (session('receiptDetailsUpdate'))
+                            <p role="status" class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('receiptDetailsUpdate') }}</p>
+                        @endif
+                        <form method="POST" action="{{ route('integrations.mmc-platform.masterlist.receipt-details') }}" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                            @csrf
+                            <input type="hidden" name="program_id" value="{{ $snapshot->program_id }}">
+                            <div class="sm:col-span-2 lg:col-span-3">
+                                <label for="receipt-school-ids" class="mb-1 block text-sm font-semibold text-slate-700">School IDs</label>
+                                <textarea id="receipt-school-ids" name="school_ids" rows="2" required maxlength="20000" placeholder="Enter IDs separated by commas or new lines" class="w-full rounded-lg border-slate-300 text-sm">{{ old('school_ids') }}</textarea>
+                                <p class="mt-1 text-xs text-slate-500">Up to 500 IDs. Leave a detail blank to keep its current value.</p>
+                                @error('school_ids')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                            </div>
+                            @foreach (['received_by' => 'Received By', 'receiver_designation' => 'Receiver Designation', 'inspected_by' => 'Inspected By', 'inspector_designation' => 'Inspector Designation'] as $field => $label)
+                                <div>
+                                    <label for="receipt-{{ $field }}" class="mb-1 block text-sm font-semibold text-slate-700">{{ $label }}</label>
+                                    <input id="receipt-{{ $field }}" name="{{ $field }}" type="text" maxlength="1000" value="{{ old($field) }}" class="w-full rounded-lg border-slate-300 text-sm">
+                                    @error($field)<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                                </div>
+                            @endforeach
+                            <div>
+                                <label for="receipt-date-received" class="mb-1 block text-sm font-semibold text-slate-700">Date Received</label>
+                                <input id="receipt-date-received" name="date_received" type="date" value="{{ old('date_received') }}" class="w-full rounded-lg border-slate-300 text-sm">
+                                @error('date_received')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                            </div>
+                            <div class="sm:col-span-2 lg:col-span-3">
+                                <button type="submit" @disabled($snapshot->tracker_project_id === null) class="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">Save receipt details</button>
+                            </div>
+                        </form>
+                    </div>
+                </section>
+
                 <div class="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-3 text-sm text-slate-600">
                     <p><span class="font-semibold text-slate-900">{{ $snapshot->program_name ?: 'Program '.$snapshot->program_id }}</span> · Tracker project: {{ $trackerProjectName ?: 'Not assigned' }} · {{ number_format($rows->total()) }} records{{ filled($filters['search'] ?? null) ? ' matching search' : '' }}</p>
                     <p>Last synced {{ \Illuminate\Support\Carbon::parse($snapshot->synced_at)->format('M j, Y g:i A') }}</p>

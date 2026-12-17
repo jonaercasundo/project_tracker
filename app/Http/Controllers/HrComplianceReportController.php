@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\HrAttendancePolicy;
 use App\Models\HrEmployee;
 use App\Services\HrComplianceReportBuilder;
+use App\Services\HrNteWordBuilder;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
@@ -86,12 +87,13 @@ class HrComplianceReportController extends Controller
         return to_route('hr.compliance-report.index')->with('status', 'Cutoff days saved.');
     }
 
-    public function nte(Request $request, HrEmployee $employee, HrComplianceReportBuilder $builder): Response
+    public function nte(Request $request, HrEmployee $employee, HrComplianceReportBuilder $builder, HrNteWordBuilder $wordBuilder): Response
     {
         $data = $request->validate([
             'finding_type' => ['required', Rule::in(['tardiness', 'absence', 'undertime', 'possible_awol'])],
             'start_date' => ['required', 'date_format:Y-m-d', 'before:today'],
             'end_date' => ['required', 'date_format:Y-m-d', 'after_or_equal:start_date', 'before:today'],
+            'format' => ['nullable', Rule::in(['pdf', 'word'])],
         ]);
         $start = CarbonImmutable::parse($data['start_date']);
         $end = CarbonImmutable::parse($data['end_date']);
@@ -99,17 +101,29 @@ class HrComplianceReportController extends Controller
         $findings = $builder->build(collect([$employee]), $start, $end)[$employee->id][$data['finding_type']];
         abort_if($findings === [], 404);
         $responseDays = HrAttendancePolicy::query()->where('rule_type', $data['finding_type'])->value('response_deadline_days') ?? 5;
+        $generatedOn = CarbonImmutable::now('Asia/Manila');
+        $findingLabel = HrAttendancePolicy::TYPES[$data['finding_type']];
+        $referenceNumber = 'HRDNTE_'.$generatedOn->format('mdY').'_'.str_pad((string) $employee->id, 3, '0', STR_PAD_LEFT);
+        $filename = 'Draft-NTE-'.$employee->id.'-'.$data['finding_type'];
+
+        if (($data['format'] ?? 'pdf') === 'word') {
+            return response($wordBuilder->build($employee, $findings, $data['finding_type'], $findingLabel,
+                (int) $responseDays, $generatedOn, $referenceNumber), 200, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'Content-Disposition' => 'attachment; filename="'.$filename.'.docx"',
+                ]);
+        }
 
         return Pdf::loadView('hr.cases.nte-pdf', [
             'employee' => $employee,
             'findings' => $findings,
             'findingType' => $data['finding_type'],
-            'findingLabel' => HrAttendancePolicy::TYPES[$data['finding_type']],
+            'findingLabel' => $findingLabel,
             'responseDays' => $responseDays,
-            'generatedOn' => now('Asia/Manila'),
-            'referenceNumber' => 'HRDNTE_'.now('Asia/Manila')->format('mdY').'_'.str_pad((string) $employee->id, 3, '0', STR_PAD_LEFT),
+            'generatedOn' => $generatedOn,
+            'referenceNumber' => $referenceNumber,
         ])->setOption('fontDir', storage_path('framework/cache'))
             ->setOption('fontCache', storage_path('framework/cache'))
-            ->setPaper('a4', 'portrait')->download('Draft-NTE-'.$employee->id.'-'.$data['finding_type'].'.pdf');
+            ->setPaper('a4', 'portrait')->download($filename.'.pdf');
     }
 }

@@ -236,7 +236,8 @@ it('shows employees and possible AWOL findings with case actions in the modal da
     $response->assertOk()->assertSee('Compliance report')->assertSee('Case Review Staff')
         ->assertSee('Another Staff')->assertSee('Possible AWOL')
         ->assertSee('x-ref="findingDialog"', false)->assertSee('x-text="finding.time_in', false)
-        ->assertSee('x-text="finding.time_out', false)->assertSee('Download draft NTE PDF');
+        ->assertSee('x-text="finding.time_out', false)->assertSee('Download draft NTE')
+        ->assertSee('Word (.docx)');
     $findings = $response->viewData('findings')[$employee->id];
     expect($findings['absence'])->toHaveCount(2);
     expect($findings['possible_awol'])->toHaveCount(2);
@@ -380,7 +381,24 @@ it('downloads a draft NTE PDF for the selected finding dates', function () {
         'finding_type' => 'tardiness', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']);
     $response = $this->get($url)->assertOk()->assertHeader('content-type', 'application/pdf');
     expect($response->getContent())->toStartWith('%PDF');
+    $wordResponse = $this->get($url.'&format=word')->assertOk()
+        ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect($wordResponse->getContent())->toStartWith('PK');
+    $temporaryPath = tempnam(sys_get_temp_dir(), 'nte_test_');
+    file_put_contents($temporaryPath, $wordResponse->getContent());
+    $archive = new ZipArchive;
+    try {
+        expect($archive->open($temporaryPath))->toBeTrue();
+        $documentXml = $archive->getFromName('word/document.xml');
+        expect($documentXml)->toContain($employee->full_name, 'December 07, 2026', 'December 11, 2026')
+            ->not->toContain('JONAER CASUNDO', 'November 26, 2026');
+        expect($archive->getFromName('word/media/image1.png'))->not->toBeFalse();
+    } finally {
+        $archive->close();
+        unlink($temporaryPath);
+    }
     $this->assertDatabaseCount('hr_attendance_cases', 0);
+    $this->get($url.'&format=doc')->assertSessionHasErrors('format');
     $this->get(route('hr.compliance-report.nte', ['employee' => $employee,
         'finding_type' => 'undertime', 'start_date' => '2026-12-07', 'end_date' => '2026-12-11']))->assertNotFound();
 });

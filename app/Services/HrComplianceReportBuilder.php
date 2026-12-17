@@ -84,13 +84,25 @@ class HrComplianceReportBuilder
                 if ($day->lessThan($start)) {
                     continue;
                 }
+                $isHalfDay = false;
+                if ($clockIn && $clockOut && $employee->scheduled_start_time && $employee->scheduled_end_time) {
+                    $scheduledStart = CarbonImmutable::parse($date.' '.$employee->scheduled_start_time);
+                    $scheduledEnd = CarbonImmutable::parse($date.' '.$employee->scheduled_end_time);
+                    if ($overnight) {
+                        $scheduledEnd = $scheduledEnd->addDay();
+                    }
+                    $scheduledMinutes = $scheduledStart->diffInMinutes($scheduledEnd);
+                    $workedMinutes = CarbonImmutable::parse($clockIn->punched_at)
+                        ->diffInMinutes(CarbonImmutable::parse($clockOut->punched_at), false);
+                    $isHalfDay = $scheduledMinutes > 0 && $workedMinutes >= 0 && $workedMinutes < $scheduledMinutes / 2;
+                }
                 if ($clockIn && $employee->scheduled_start_time) {
                     $minutes = (int) CarbonImmutable::parse($date.' '.$employee->scheduled_start_time)
                         ->diffInMinutes(CarbonImmutable::parse($clockIn->punched_at), false);
                     $grace = $policies->get('tardiness')?->threshold_minutes ?? 0;
                     if ($minutes > $grace) {
                         $details['tardiness'][] = $this->detail($employee, 'tardiness', $date,
-                            substr($clockIn->punched_at, 11, 5).' IN', "{$minutes} minutes after scheduled start; {$grace}-minute grace period.", $cases, $clockIn, $clockOut);
+                            substr($clockIn->punched_at, 11, 5).' IN', "{$minutes} minutes after scheduled start; {$grace}-minute grace period.", $cases, $clockIn, $clockOut, $isHalfDay);
                     }
                 }
                 if ($clockOut && $employee->scheduled_end_time) {
@@ -102,7 +114,7 @@ class HrComplianceReportBuilder
                     $grace = $policies->get('undertime')?->threshold_minutes ?? 0;
                     if ($minutes > $grace) {
                         $details['undertime'][] = $this->detail($employee, 'undertime', $date,
-                            substr($clockOut->punched_at, 11, 5).' OUT', "{$minutes} minutes before scheduled end; {$grace}-minute grace period.", $cases, $clockIn, $clockOut);
+                            substr($clockOut->punched_at, 11, 5).' OUT', "{$minutes} minutes before scheduled end; {$grace}-minute grace period.", $cases, $clockIn, $clockOut, $isHalfDay);
                     }
                 }
             }
@@ -116,13 +128,14 @@ class HrComplianceReportBuilder
      * @param  Collection<string, HrAttendanceCase>  $cases
      * @return array<string, mixed>
      */
-    private function detail(HrEmployee $employee, string $type, string $date, string $time, string $reason, Collection $cases, ?object $clockIn, ?object $clockOut): array
+    private function detail(HrEmployee $employee, string $type, string $date, string $time, string $reason, Collection $cases, ?object $clockIn, ?object $clockOut, bool $isHalfDay = false): array
     {
         $case = $cases->get($employee->id.'|'.$type.'|'.$date);
 
         return ['date' => $date, 'time' => $time,
             'time_in' => $clockIn ? substr($clockIn->punched_at, 11, 5) : null,
             'time_out' => $clockOut ? substr($clockOut->punched_at, 11, 5) : null,
+            'is_half_day' => $isHalfDay,
             'reason' => $reason, 'case_status' => $case?->status,
             'action' => $case ? match ($case->status) {
                 'draft' => 'Review NTE draft',

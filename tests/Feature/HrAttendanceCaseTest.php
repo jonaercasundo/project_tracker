@@ -365,6 +365,30 @@ it('counts late and undertime punches beyond grace while excluding approved leav
     $this->get($findings['tardiness'][0]['action_url'])->assertOk()->assertSee('value="2026-12-14"', false);
 });
 
+it('marks a late finding as half day only when recorded work is less than half the scheduled shift', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $employee = HrEmployee::factory()->create(['bio_id' => '200110', 'hire_date' => '2026-12-01',
+        'scheduled_workdays' => ['Monday', 'Tuesday', 'Wednesday'],
+        'scheduled_start_time' => '08:00', 'scheduled_end_time' => '16:00']);
+    DB::table('mmc_attendance_punches')->insert([
+        ['employee_id' => '200110', 'punched_at' => '2026-12-14 12:01:00', 'punch_code' => 0],
+        ['employee_id' => '200110', 'punched_at' => '2026-12-14 16:00:00', 'punch_code' => 1],
+        ['employee_id' => '200110', 'punched_at' => '2026-12-15 12:00:00', 'punch_code' => 0],
+        ['employee_id' => '200110', 'punched_at' => '2026-12-15 16:00:00', 'punch_code' => 1],
+        ['employee_id' => '200110', 'punched_at' => '2026-12-16 08:20:00', 'punch_code' => 0],
+        ['employee_id' => '200110', 'punched_at' => '2026-12-16 16:00:00', 'punch_code' => 1],
+    ]);
+
+    $response = $this->get(route('hr.compliance-report.index', ['start_date' => '2026-12-14', 'end_date' => '2026-12-16']))
+        ->assertOk()->assertSee('bg-red-50')->assertSee('bg-yellow-50')->assertSee('Half day');
+
+    $lateFindings = $response->viewData('findings')[$employee->id]['tardiness'];
+    expect($lateFindings)->toHaveCount(3);
+    expect($lateFindings[0]['is_half_day'])->toBeTrue();
+    expect($lateFindings[1]['is_half_day'])->toBeFalse();
+    expect($lateFindings[2]['is_half_day'])->toBeFalse();
+});
+
 it('downloads a draft NTE PDF for the selected finding dates', function () {
     $this->signInMI($this->miUser('HR', 'MMC'));
     $employee = HrEmployee::factory()->create(['bio_id' => '200109', 'hire_date' => '2026-12-01',

@@ -176,8 +176,18 @@
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_in || '—'"></td>
                                     <td class="whitespace-nowrap px-4 py-3" x-text="finding.time_out || '—'"></td>
                                     <td class="min-w-64 px-4 py-3">
-                                        <span class="block font-semibold" x-text="selectedType"></span>
-                                        <span x-text="finding.reason"></span>
+                                        <span class="flex flex-wrap items-center gap-2">
+                                            <span x-show="selectedType === 'Late'" class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700 ring-1 ring-inset ring-red-200">
+                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5m0 3h.01"/></svg>
+                                                Late
+                                            </span>
+                                            <span x-show="selectedType !== 'Late'" class="font-semibold" x-text="selectedType"></span>
+                                            <span x-show="finding.is_half_day" class="inline-flex items-center gap-1 rounded-full bg-yellow-50 px-2 py-0.5 font-semibold text-yellow-800 ring-1 ring-inset ring-yellow-200">
+                                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>
+                                                Half day
+                                            </span>
+                                        </span>
+                                        <span class="block mt-1" x-text="finding.reason"></span>
                                     </td>
                                 </tr>
                             </template>

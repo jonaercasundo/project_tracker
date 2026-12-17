@@ -17,7 +17,7 @@ class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public const RECEIPT_FIELDS = ['received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received'];
+    public const MANUAL_FIELDS = ['received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received', 'status'];
 
     private const MASTERLIST_COLUMNS = [
         'delivery_id', 'lot_id', 'lot_no', 'contract_no', 'dr_no', 'school_id', 'school_name',
@@ -131,7 +131,7 @@ class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
                 if ($override === null) {
                     continue;
                 }
-                foreach (self::RECEIPT_FIELDS as $field) {
+                foreach (self::MANUAL_FIELDS as $field) {
                     if ($override->{$field} !== null) {
                         $row[$field] = $override->{$field};
                     }

@@ -73,7 +73,7 @@
                 } }" class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4">
                     <div>
                         <h2 class="text-sm font-semibold text-slate-900">Refresh from MMC Platform</h2>
-                        <p class="mt-1 text-sm text-slate-600">Update records from the API and remove missing records without a Returned to Office At date. Saved dates are kept.</p>
+                        <p class="mt-1 text-sm text-slate-600">Merge MMC updates with this masterlist. Tracker-entered receipt details, compliance status, and Returned to Office At dates are kept. Records with Tracker entries are not removed when absent from MMC.</p>
                     </div>
                     <button type="button" @click="sync()" :disabled="busy || {{ $snapshot->tracker_project_id === null ? 'true' : 'false' }}" class="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                         <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M15.312 11.424a.75.75 0 0 1 .862.617 6.75 6.75 0 0 1-11.498 3.752.75.75 0 0 1 1.06-1.06 5.25 5.25 0 0 0 8.96-2.447.75.75 0 0 1 .616-.862ZM4.688 8.576a.75.75 0 0 1-.862-.617A6.75 6.75 0 0 1 15.324 4.207a.75.75 0 1 1-1.06 1.06 5.25 5.25 0 0 0-8.96 2.447.75.75 0 0 1-.616.862Z" clip-rule="evenodd"/><path d="M15.28 1.97a.75.75 0 0 1 .75.75v2.56a.75.75 0 0 1-.75.75h-2.56a.75.75 0 1 1 0-1.5h1.81V2.72a.75.75 0 0 1 .75-.75ZM4.72 18.03a.75.75 0 0 1-.75-.75v-2.56a.75.75 0 0 1 .75-.75h2.56a.75.75 0 1 1 0 1.5H5.47v1.81a.75.75 0 0 1-.75.75Z"/></svg>
@@ -141,7 +141,7 @@
                     </div>
                 </section>
 
-                <section x-data="{ open: @js($errors->hasAny(['school_ids', 'received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received']) || session()->has('receiptDetailsUpdate')) }" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <section x-data="{ open: @js($errors->hasAny(['school_ids', 'received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received', 'status']) || session()->has('receiptDetailsUpdate')) }" class="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <div>
                             <h2 class="text-sm font-semibold text-slate-900">Enter receipt details by School ID</h2>
@@ -173,6 +173,15 @@
                                 <label for="receipt-date-received" class="mb-1 block text-sm font-semibold text-slate-700">Date Received</label>
                                 <input id="receipt-date-received" name="date_received" type="date" value="{{ old('date_received') }}" class="w-full rounded-lg border-slate-300 text-sm">
                                 @error('date_received')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
+                            </div>
+                            <div>
+                                <label for="receipt-status" class="mb-1 block text-sm font-semibold text-slate-700">Compliance status</label>
+                                <select id="receipt-status" name="status" class="w-full rounded-lg border-slate-300 text-sm">
+                                    <option value="">Keep current status</option>
+                                    <option value="Compliant" @selected(old('status') === 'Compliant')>Compliant</option>
+                                    <option value="Non-compliant" @selected(old('status') === 'Non-compliant')>Non-compliant</option>
+                                </select>
+                                @error('status')<p class="mt-1 text-xs text-rose-700">{{ $message }}</p>@enderror
                             </div>
                             <div class="sm:col-span-2 lg:col-span-3">
                                 <button type="submit" @disabled($snapshot->tracker_project_id === null) class="rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">Save receipt details</button>

@@ -384,6 +384,42 @@ it('syncs only new and changed rows and skips unchanged records on resync', func
     $this->assertDatabaseMissing('mmc_platform_masterlist_records', ['delivery_id' => 'delivery-removed']);
 });
 
+it('keeps bulk Returned to Office At dates when an API refresh omits the delivery', function () {
+    Queue::fake([SyncMmcPlatformProject::class]);
+    config([
+        'services.mmc_platform.base_url' => 'https://platform.example.test/api/v1',
+        'services.mmc_platform.read_key' => 'mmc_test_read_key',
+    ]);
+    Http::fakeSequence()
+        ->push(['data' => [
+            ['delivery_id' => 'delivery-dated', 'school_id' => '121700'],
+            ['delivery_id' => 'delivery-undated', 'school_id' => '121701'],
+        ], 'has_more' => false])
+        ->push(['data' => [], 'has_more' => false]);
+    mmcPlatformUser();
+    $trackerProjectId = mmcTrackerProject();
+    $syncData = ['program_id' => 'program-123', 'tracker_project_id' => $trackerProjectId];
+
+    $this->postJson(route('integrations.mmc-platform.sync'), $syncData)->assertAccepted();
+    Queue::pushed(SyncMmcPlatformProject::class)->last()->handle(app(MmcPlatformApiClient::class));
+    $this->post(route('integrations.mmc-platform.masterlist.returned-to-office-at'), [
+        'program_id' => 'program-123',
+        'school_ids' => '121700',
+        'returned_to_office_at' => '2026-11-26',
+    ])->assertRedirect();
+    $statusUrl = $this->postJson(route('integrations.mmc-platform.masterlist.sync'), [
+        'program_id' => 'program-123',
+    ])->assertAccepted()->json('status_url');
+    Queue::pushed(SyncMmcPlatformProject::class)->last()->handle(app(MmcPlatformApiClient::class));
+
+    $this->getJson($statusUrl)->assertOk()->assertJsonPath('deleted_count', 1);
+    $this->assertDatabaseHas('mmc_platform_masterlist_records', [
+        'delivery_id' => 'delivery-dated',
+        'returned_to_office_at' => '2026-11-26',
+    ]);
+    $this->assertDatabaseMissing('mmc_platform_masterlist_records', ['delivery_id' => 'delivery-undated']);
+});
+
 it('queues a refresh for the selected saved masterlist program', function () {
     Queue::fake([SyncMmcPlatformProject::class]);
     mmcPlatformUser();

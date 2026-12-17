@@ -164,6 +164,10 @@ class SyncMmcPlatformProject implements ShouldQueue
                     ->where('company_id', $this->companyId)
                     ->where('source_program_id', $this->data['program_id'])
                     ->whereIn('delivery_id', $deliveryIds)
+                    ->where(function ($query): void {
+                        $query->whereNull('returned_to_office_at')
+                            ->orWhere('returned_to_office_at', '');
+                    })
                     ->delete();
             }
         }

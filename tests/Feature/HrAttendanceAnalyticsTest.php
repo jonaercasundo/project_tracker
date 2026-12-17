@@ -69,7 +69,8 @@ it('groups the same findings by day, week, month, or year', function () {
     $dates = ['metric' => 'tardiness', 'start_date' => '2025-12-30', 'end_date' => '2026-01-06'];
 
     $daily = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'daily']))->assertOk()->assertSee('Daily findings');
-    expect(array_column($daily->viewData('periods'), 'count'))->toBe([0, 1, 1, 0, 0, 0, 1, 0]);
+    expect(array_column($daily->viewData('periods'), 'count'))->toBe([1, 1, 1]);
+    expect(array_column($daily->viewData('periods'), 'start'))->toBe(['2025-12-31', '2026-01-01', '2026-01-05']);
     $weekly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'weekly']))->assertOk()->assertSee('Weekly findings');
     expect(array_column($weekly->viewData('periods'), 'count'))->toBe([2, 1]);
     $monthly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'monthly']))->assertOk()->assertSee('Monthly findings');
@@ -77,6 +78,25 @@ it('groups the same findings by day, week, month, or year', function () {
     $yearly = $this->get(route('hr.attendance-analytics.index', $dates + ['interval' => 'yearly']))->assertOk()->assertSee('Yearly findings');
     expect(array_column($yearly->viewData('periods'), 'count'))->toBe([1, 2]);
     expect(array_column($yearly->viewData('periods'), 'label'))->toBe(['2025', '2026']);
+});
+
+it('omits periods without punches for late trends but keeps them for absences', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    HrEmployee::factory()->create(['bio_id' => '220004', 'hire_date' => '2026-10-01',
+        'scheduled_workdays' => ['Monday'], 'scheduled_start_time' => '08:00', 'scheduled_end_time' => '17:00']);
+    DB::table('mmc_attendance_punches')->insert([
+        ['employee_id' => '220004', 'punched_at' => '2026-11-02 08:00:00', 'punch_code' => 0],
+        ['employee_id' => '220004', 'punched_at' => '2026-11-16 08:30:00', 'punch_code' => 0],
+    ]);
+    $dates = ['interval' => 'weekly', 'start_date' => '2026-11-02', 'end_date' => '2026-11-22'];
+
+    $late = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'tardiness']))->assertOk();
+    expect(array_column($late->viewData('periods'), 'start'))->toBe(['2026-11-02', '2026-11-16']);
+    expect(array_column($late->viewData('periods'), 'count'))->toBe([0, 1]);
+
+    $absence = $this->get(route('hr.attendance-analytics.index', $dates + ['metric' => 'absence']))->assertOk();
+    expect(array_column($absence->viewData('periods'), 'start'))->toBe(['2026-11-02', '2026-11-09', '2026-11-16']);
+    expect(array_column($absence->viewData('periods'), 'count'))->toBe([0, 1, 0]);
 });
 
 it('restricts attendance analytics to MMC HR users', function (string $role, string $company) {

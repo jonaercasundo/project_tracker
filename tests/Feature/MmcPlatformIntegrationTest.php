@@ -28,6 +28,7 @@ class MmcPlatformIntegrationTestCase extends MIWorkflowTestCase
             'database/migrations/2026_11_26_053259_create_mmc_platform_project_sync_pages_table.php',
             'database/migrations/2026_11_26_062033_add_tracker_project_id_to_mmc_platform_project_syncs_table.php',
             'database/migrations/2026_11_26_064055_create_mmc_platform_masterlist_records_table.php',
+            'database/migrations/2026_12_17_051629_create_mmc_platform_masterlist_receipt_overrides_table.php',
         ]];
     }
 }
@@ -567,6 +568,92 @@ it('rejects an invalid Returned to Office At date before changing masterlist rec
         ->assertSessionHasErrors('returned_to_office_at');
 
     $this->assertDatabaseHas('mmc_platform_masterlist_records', ['delivery_id' => 'delivery-1', 'returned_to_office_at' => null]);
+});
+
+it('saves receipt details for matching School IDs and keeps them through an MMC refresh', function () {
+    mmcPlatformUser();
+    $companyId = (int) auth()->user()->currentCompany()->getKey();
+    $projectId = mmcTrackerProject();
+    DB::table('mmc_platform_project_syncs')->insert([
+        'company_id' => $companyId,
+        'program_id' => 'program-123',
+        'tracker_project_id' => $projectId,
+        'records' => '{}',
+        'entity_counts' => '{}',
+        'synced_at' => now(),
+    ]);
+    foreach ([
+        ['delivery_id' => 'delivery-1', 'source_program_id' => 'program-123', 'school_id' => '121700'],
+        ['delivery_id' => 'delivery-2', 'source_program_id' => 'program-123', 'school_id' => '121700'],
+        ['delivery_id' => 'other-program', 'source_program_id' => 'program-456', 'school_id' => '121700'],
+    ] as $record) {
+        DB::table('mmc_platform_masterlist_records')->insert([
+            ...$record,
+            'company_id' => $companyId,
+            'tracker_project_id' => $projectId,
+        ]);
+    }
+
+    $this->get(route('integrations.mmc-platform.masterlist', ['program_id' => 'program-123']))
+        ->assertOk()
+        ->assertSee('Enter receipt details by School ID');
+    $this->post(route('integrations.mmc-platform.masterlist.receipt-details'), [
+        'program_id' => 'program-123',
+        'school_ids' => "121700\nmissing",
+        'received_by' => 'Maria Santos',
+        'receiver_designation' => 'Principal',
+        'inspected_by' => 'Jose Reyes',
+        'inspector_designation' => 'Inspector',
+        'date_received' => '2026-12-17',
+    ])->assertRedirect(route('integrations.mmc-platform.masterlist', ['program_id' => 'program-123']))
+        ->assertSessionHas('receiptDetailsUpdate', 'Saved receipt details for 2 masterlist record(s). No records matched 1 School ID(s).');
+
+    $this->assertDatabaseHas('mmc_platform_masterlist_receipt_overrides', [
+        'company_id' => $companyId, 'source_program_id' => 'program-123', 'school_id' => '121700',
+        'received_by' => 'Maria Santos', 'date_received' => '2026-12-17',
+    ]);
+    $this->assertDatabaseHas('mmc_platform_masterlist_records', ['delivery_id' => 'delivery-1', 'received_by' => 'Maria Santos', 'date_received' => '2026-12-17']);
+    $this->assertDatabaseHas('mmc_platform_masterlist_records', ['delivery_id' => 'delivery-2', 'received_by' => 'Maria Santos', 'date_received' => '2026-12-17']);
+    $this->assertDatabaseHas('mmc_platform_masterlist_records', ['delivery_id' => 'other-program', 'received_by' => null]);
+
+    config(['services.mmc_platform.base_url' => 'https://platform.example.test/api/v1', 'services.mmc_platform.read_key' => 'mmc_test_read_key']);
+    Http::fakeSequence()->push(['data' => [
+        ['delivery_id' => 'delivery-1', 'school_id' => '121700', 'received_by' => 'Upstream Name'],
+        ['delivery_id' => 'delivery-2', 'school_id' => '121700'],
+        ['delivery_id' => 'delivery-3', 'school_id' => '121700'],
+    ], 'has_more' => false]);
+    (new SyncMmcPlatformProject('receipt-test-status', $companyId, [
+        'program_id' => 'program-123', 'tracker_project_id' => $projectId,
+    ]))->handle(app(MmcPlatformApiClient::class));
+
+    foreach (['delivery-1', 'delivery-2', 'delivery-3'] as $deliveryId) {
+        $this->assertDatabaseHas('mmc_platform_masterlist_records', [
+            'delivery_id' => $deliveryId,
+            'received_by' => 'Maria Santos',
+            'date_received' => '2026-12-17',
+        ]);
+    }
+});
+
+it('rejects receipt details without a valid date or entered field', function () {
+    mmcPlatformUser();
+    $projectId = mmcTrackerProject();
+    DB::table('mmc_platform_project_syncs')->insert([
+        'company_id' => auth()->user()->currentCompany()->getKey(),
+        'program_id' => 'program-123',
+        'tracker_project_id' => $projectId,
+        'records' => '{}',
+        'entity_counts' => '{}',
+        'synced_at' => now(),
+    ]);
+
+    $this->post(route('integrations.mmc-platform.masterlist.receipt-details'), [
+        'program_id' => 'program-123', 'school_ids' => '121700', 'date_received' => 'invalid',
+    ])->assertSessionHasErrors('date_received');
+    $this->post(route('integrations.mmc-platform.masterlist.receipt-details'), [
+        'program_id' => 'program-123', 'school_ids' => '121700',
+    ])->assertSessionHasErrors('received_by');
+    $this->assertDatabaseCount('mmc_platform_masterlist_receipt_overrides', 0);
 });
 
 it('counts schools as processed only when every delivery has Date Received and Received By', function () {

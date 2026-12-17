@@ -17,6 +17,8 @@ class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
+    public const RECEIPT_FIELDS = ['received_by', 'receiver_designation', 'inspected_by', 'inspector_designation', 'date_received'];
+
     private const MASTERLIST_COLUMNS = [
         'delivery_id', 'lot_id', 'lot_no', 'contract_no', 'dr_no', 'school_id', 'school_name',
         'region', 'division', 'municipality', 'address', 'contact_person', 'contact_phone',
@@ -118,6 +120,25 @@ class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
                 $masterlistRows[$deliveryId] = $this->masterlistRow($record, $startedAt);
             }
 
+            $overrides = DB::table('mmc_platform_masterlist_receipt_overrides')
+                ->where('company_id', $this->companyId)
+                ->where('source_program_id', $this->data['program_id'])
+                ->whereIn('school_id', collect($masterlistRows)->pluck('school_id')->filter()->unique())
+                ->get()
+                ->keyBy('school_id');
+            foreach ($masterlistRows as &$row) {
+                $override = $overrides->get($row['school_id']);
+                if ($override === null) {
+                    continue;
+                }
+                foreach (self::RECEIPT_FIELDS as $field) {
+                    if ($override->{$field} !== null) {
+                        $row[$field] = $override->{$field};
+                    }
+                }
+            }
+            unset($row);
+
             if ($masterlistRows !== []) {
                 $existingRows = DB::table('mmc_platform_masterlist_records')
                     ->where('company_id', $this->companyId)
@@ -175,6 +196,13 @@ class SyncMmcPlatformProject implements ShouldBeUnique, ShouldQueue
                     ->where(function ($query): void {
                         $query->whereNull('returned_to_office_at')
                             ->orWhere('returned_to_office_at', '');
+                    })
+                    ->whereNotExists(function ($query): void {
+                        $query->selectRaw('1')
+                            ->from('mmc_platform_masterlist_receipt_overrides as receipt_override')
+                            ->whereColumn('receipt_override.company_id', 'mmc_platform_masterlist_records.company_id')
+                            ->whereColumn('receipt_override.source_program_id', 'mmc_platform_masterlist_records.source_program_id')
+                            ->whereColumn('receipt_override.school_id', 'mmc_platform_masterlist_records.school_id');
                     })
                     ->delete();
             }

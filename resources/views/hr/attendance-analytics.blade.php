@@ -75,7 +75,7 @@
                     <span class="font-bold {{ $recentCount < $previousCount ? 'text-emerald-700' : ($recentCount > $previousCount ? 'text-red-700' : 'text-slate-700') }}">
                         {{ $recentCount < $previousCount ? 'Fewer findings' : ($recentCount > $previousCount ? 'More findings' : 'No change') }}
                     </span>
-                    in the latest {{ $comparisonWindow }} {{ $comparisonWindow === 1 ? $intervalUnit : $intervalUnit.'s' }}: {{ $recentCount }} versus {{ $previousCount }} in the preceding {{ $comparisonWindow }}.
+                    in the latest {{ $comparisonWindow }} {{ $comparisonWindow === 1 ? $intervalUnit : $intervalUnit.'s' }}{{ $filters['metric'] === 'absence' ? '' : ' with punches' }}: {{ $recentCount }} versus {{ $previousCount }} in the preceding {{ $comparisonWindow }}.
                 </div>
             @endif
 
@@ -101,7 +101,7 @@
             @if ($total === 0)
                 <p class="mt-2 text-sm text-slate-500">No {{ strtolower($metricLabel) }} findings were recorded in this selection.</p>
             @endif
-            <p class="mt-4 text-xs text-slate-500">Counts are review indicators based on scheduled workdays, recorded punches, approved leave, and configured holidays. The first and last chart periods may be partial. Lower counts suggest improvement; verify records before making an HR decision. Half day means clocking in at or after noon for a morning shift, or recording less than half the scheduled shift.</p>
+            <p class="mt-4 text-xs text-slate-500">Counts are review indicators based on scheduled workdays, recorded punches, approved leave, and configured holidays. {{ $filters['metric'] === 'absence' ? 'Absence periods include dates without punches.' : 'Periods without biometric punches are hidden.' }} The first and last chart periods may be partial. Lower counts suggest improvement; verify records before making an HR decision. Half day means clocking in at or after noon for a morning shift, or recording less than half the scheduled shift.</p>
         </section>
 
         <details class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">

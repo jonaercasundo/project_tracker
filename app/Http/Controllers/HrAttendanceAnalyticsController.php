@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class HrAttendanceAnalyticsController extends Controller
@@ -50,7 +51,8 @@ class HrAttendanceAnalyticsController extends Controller
         if (! empty($filters['employee_id'])) {
             $employeeQuery->whereKey($filters['employee_id']);
         }
-        $employeeQuery->chunkById(100, function (Collection $employeeChunk) use ($builder, $start, $end, $metric, $interval, &$periods): void {
+        $punchedPeriods = [];
+        $employeeQuery->chunkById(100, function (Collection $employeeChunk) use ($builder, $start, $end, $metric, $interval, &$periods, &$punchedPeriods): void {
             $findings = $builder->build($employeeChunk, $start, $end);
             foreach ($employeeChunk as $employee) {
                 foreach ($findings[$employee->id][$metric] as $finding) {
@@ -58,8 +60,23 @@ class HrAttendanceAnalyticsController extends Controller
                     $periods[$periodKey]['count']++;
                 }
             }
+            if ($metric !== 'absence') {
+                $bioIds = $employeeChunk->pluck('bio_id')->filter()->all();
+                if ($bioIds !== []) {
+                    $punchDates = DB::table('mmc_attendance_punches')->whereIn('employee_id', $bioIds)
+                        ->whereBetween('punched_at', [$start->toDateString().' 00:00:00', $end->toDateString().' 23:59:59'])
+                        ->selectRaw('DATE(punched_at) as punch_date')->distinct()->pluck('punch_date');
+                    foreach ($punchDates as $punchDate) {
+                        $periodKey = $this->periodStart(CarbonImmutable::parse($punchDate), $interval)->toDateString();
+                        $punchedPeriods[$periodKey] = true;
+                    }
+                }
+            }
         });
 
+        if ($metric !== 'absence') {
+            $periods = array_filter($periods, fn (string $key): bool => isset($punchedPeriods[$key]), ARRAY_FILTER_USE_KEY);
+        }
         $periods = array_values($periods);
         $counts = array_column($periods, 'count');
         $chartWidth = max(760, count($periods) * match ($interval) {

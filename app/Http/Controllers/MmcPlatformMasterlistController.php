@@ -181,6 +181,7 @@ class MmcPlatformMasterlistController extends Controller
             'inspected_by' => ['nullable', 'string', 'max:1000'],
             'inspector_designation' => ['nullable', 'string', 'max:1000'],
             'date_received' => ['nullable', 'date_format:Y-m-d'],
+            'status' => ['nullable', Rule::in(['Compliant', 'Non-compliant'])],
         ]);
         $schoolIds = collect(preg_split('/[,;\s]+/u', trim($validated['school_ids']), -1, PREG_SPLIT_NO_EMPTY) ?: [])
             ->map(fn (string $schoolId): string => trim($schoolId))
@@ -192,7 +193,7 @@ class MmcPlatformMasterlistController extends Controller
         }
 
         $changes = collect(self::COLUMNS)
-            ->only(SyncMmcPlatformProject::RECEIPT_FIELDS)
+            ->only(SyncMmcPlatformProject::MANUAL_FIELDS)
             ->keys()
             ->filter(fn (string $field): bool => filled($validated[$field] ?? null))
             ->mapWithKeys(fn (string $field): array => [$field => trim($validated[$field])])

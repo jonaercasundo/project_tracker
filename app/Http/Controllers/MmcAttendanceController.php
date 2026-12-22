@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -52,34 +53,40 @@ class MmcAttendanceController extends Controller
         $query = $this->filteredPunches($filters, $mappings)
             ->leftJoin('hr_employees', 'hr_employees.bio_id', '=', 'mmc_attendance_punches.employee_id')
             ->select('mmc_attendance_punches.*', 'hr_employees.full_name')
+            ->orderBy('mmc_attendance_punches.employee_id')
             ->orderBy('mmc_attendance_punches.punched_at')->orderBy('mmc_attendance_punches.id');
 
         return response()->streamDownload(function () use ($query, $prefixes): void {
             $workbook = new Spreadsheet;
             try {
                 $sheet = $workbook->getActiveSheet()->setTitle('Attendance');
-                $headings = ['Company', 'bio_ID', 'Employee ID', 'Employee name', 'Date', 'Time', 'Status'];
+                $headings = ['Company', 'bio_ID', 'Employee ID', 'Employee Name', 'Date', 'Time In', 'Time Out', 'Status'];
                 foreach ($headings as $column => $heading) {
                     $sheet->setCellValueExplicit([$column + 1, 1], $heading, DataType::TYPE_STRING);
                 }
                 $rowNumber = 2;
+                $currentDay = null;
                 foreach ($query->cursor() as $punch) {
                     $bioId = (string) $punch->employee_id;
-                    $company = ctype_digit($bioId) && strlen($bioId) >= 4 ? ($prefixes[substr($bioId, 0, 3)] ?? null) : null;
                     $recorded = CarbonImmutable::parse($punch->punched_at, 'Asia/Manila');
-                    $status = match ((int) $punch->punch_code) {
-                        0 => 'IN', 1 => 'OUT', 4 => 'OT IN', 5 => 'OT OUT',
-                        default => 'Code '.$punch->punch_code,
-                    };
-                    $values = [$company ?? 'Unmapped', $bioId, $company ? $company.' - '.substr($bioId, 3) : 'Unmapped', $punch->full_name ?? '', $recorded->format('Y-m-d'), $recorded->format('h:i:s A'), $status];
-                    foreach ($values as $column => $value) {
-                        $sheet->setCellValueExplicit([$column + 1, $rowNumber], $value, DataType::TYPE_STRING);
+                    $date = $recorded->format('Y-m-d');
+                    if ($currentDay !== null && ($currentDay['bio_id'] !== $bioId || $currentDay['date'] !== $date)) {
+                        $this->writeExportRow($sheet, $rowNumber++, $currentDay, $prefixes);
+                        $currentDay = null;
                     }
-                    $rowNumber++;
+                    $currentDay ??= ['bio_id' => $bioId, 'employee_name' => $punch->full_name ?? '', 'date' => $date, 'time_in' => '', 'time_out' => ''];
+                    if (in_array((int) $punch->punch_code, [0, 4], true) && $currentDay['time_in'] === '') {
+                        $currentDay['time_in'] = $recorded->format('h:i:s A');
+                    } elseif (in_array((int) $punch->punch_code, [1, 5], true)) {
+                        $currentDay['time_out'] = $recorded->format('h:i:s A');
+                    }
+                }
+                if ($currentDay !== null) {
+                    $this->writeExportRow($sheet, $rowNumber++, $currentDay, $prefixes);
                 }
                 $sheet->freezePane('A2');
-                $sheet->setAutoFilter('A1:G'.max(1, $rowNumber - 1));
-                foreach (['A' => 17, 'B' => 17, 'C' => 22, 'D' => 32, 'E' => 17, 'F' => 17, 'G' => 17] as $column => $width) {
+                $sheet->setAutoFilter('A1:H'.max(1, $rowNumber - 1));
+                foreach (['A' => 17, 'B' => 17, 'C' => 22, 'D' => 32, 'E' => 17, 'F' => 17, 'G' => 17, 'H' => 26] as $column => $width) {
                     $sheet->getColumnDimension($column)->setWidth($width);
                 }
                 (new Xlsx($workbook))->save('php://output');
@@ -89,6 +96,25 @@ class MmcAttendanceController extends Controller
         }, 'attendance-'.now('Asia/Manila')->format('Y-m-d').'.xlsx', [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    /** @param array{bio_id: string, employee_name: string, date: string, time_in: string, time_out: string} $day
+     * @param  array<string, string>  $prefixes
+     */
+    private function writeExportRow(Worksheet $sheet, int $rowNumber, array $day, array $prefixes): void
+    {
+        $bioId = $day['bio_id'];
+        $company = ctype_digit($bioId) && strlen($bioId) >= 4 ? ($prefixes[substr($bioId, 0, 3)] ?? null) : null;
+        $status = match (true) {
+            $day['time_in'] === '' && $day['time_out'] === '' => 'Missing punch in and out',
+            $day['time_in'] === '' => 'Missing punch in',
+            $day['time_out'] === '' => 'Missing punch out',
+            default => '',
+        };
+        $values = [$company ?? 'Unmapped', $bioId, $company ? $company.' - '.substr($bioId, 3) : 'Unmapped', $day['employee_name'], $day['date'], $day['time_in'], $day['time_out'], $status];
+        foreach ($values as $column => $value) {
+            $sheet->setCellValueExplicit([$column + 1, $rowNumber], $value, DataType::TYPE_STRING);
+        }
     }
 
     /** @return array{first_cutoff_day: int, second_cutoff_day: int} */

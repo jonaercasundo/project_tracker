@@ -199,7 +199,45 @@ it('downloads every matching attendance punch as an Excel workbook', function ()
             ->and($sheet->getCell('B2')->getValue())->toBe('200053')
             ->and($sheet->getCell('D2')->getValue())->toBe('=HYPERLINK("bad")')
             ->and($sheet->getCell('D2')->getDataType())->toBe(DataType::TYPE_STRING)
-            ->and($sheet->getCell('E32')->getValue())->toBe('2026-12-31');
+            ->and($sheet->getCell('E32')->getValue())->toBe('2026-12-31')
+            ->and($sheet->getCell('F1')->getValue())->toBe('Time In')
+            ->and($sheet->getCell('G1')->getValue())->toBe('Time Out')
+            ->and($sheet->getCell('H2')->getValue())->toBe('Missing punch out');
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($path);
+    }
+});
+
+it('combines daily in and out punches and flags incomplete days in the Excel download', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    foreach ([
+        ['2026-12-07 08:00:00', 0], ['2026-12-07 08:30:00', 4],
+        ['2026-12-07 17:00:00', 1], ['2026-12-07 18:00:00', 5],
+        ['2026-12-08 17:00:00', 1], ['2026-12-09 08:00:00', 0],
+        ['2026-12-10 12:00:00', 99],
+    ] as [$punchedAt, $punchCode]) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200053', 'punched_at' => $punchedAt, 'punch_code' => $punchCode]);
+    }
+
+    $response = $this->get(route('hr.attendance.export', ['bio_id' => '200053']))->assertOk();
+    $path = tempnam(sys_get_temp_dir(), 'attendance-');
+    try {
+        file_put_contents($path, $response->streamedContent());
+        $workbook = IOFactory::createReader('Xlsx')->load($path);
+        $sheet = $workbook->getActiveSheet();
+        expect($sheet->getHighestDataRow())->toBe(5)
+            ->and($sheet->getCell('E2')->getValue())->toBe('2026-12-07')
+            ->and($sheet->getCell('F2')->getValue())->toBe('08:00:00 AM')
+            ->and($sheet->getCell('G2')->getValue())->toBe('06:00:00 PM')
+            ->and($sheet->getCell('H2')->getValue())->toBeNull()
+            ->and($sheet->getCell('F3')->getValue())->toBeNull()
+            ->and($sheet->getCell('G3')->getValue())->toBe('05:00:00 PM')
+            ->and($sheet->getCell('H3')->getValue())->toBe('Missing punch in')
+            ->and($sheet->getCell('F4')->getValue())->toBe('08:00:00 AM')
+            ->and($sheet->getCell('G4')->getValue())->toBeNull()
+            ->and($sheet->getCell('H4')->getValue())->toBe('Missing punch out')
+            ->and($sheet->getCell('H5')->getValue())->toBe('Missing punch in and out');
         $workbook->disconnectWorksheets();
     } finally {
         unlink($path);

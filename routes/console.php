@@ -10,6 +10,5 @@ Artisan::command('inspire', function () {
 
 Schedule::command('bidding:cleanup-files --limit=100')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::command('logistics:webhooks:recover --limit=100')->everyMinute()->withoutOverlapping(1);
-Schedule::command('mmc-platform:sync-masterlist --no-interaction')->everyFifteenMinutes()->withoutOverlapping(15);
 
 Schedule::command('hr:sync-attendance --scheduled')->everyMinute()->withoutOverlapping(15)->runInBackground();

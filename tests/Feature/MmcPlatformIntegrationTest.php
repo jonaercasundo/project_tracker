@@ -451,7 +451,13 @@ it('queues a refresh for the selected saved masterlist program', function () {
     Queue::assertPushed(SyncMmcPlatformProject::class, 1);
 });
 
-it('queues scheduled refreshes for linked masterlist programs only', function () {
+it('keeps MMC masterlist refreshes off the automatic schedule', function () {
+    require base_path('routes/console.php');
+
+    $this->artisan('schedule:list')->doesntExpectOutputToContain('mmc-platform:sync-masterlist')->assertSuccessful();
+});
+
+it('queues manual refreshes for linked masterlist programs only', function () {
     mmcPlatformUser();
     $companyId = (int) auth()->user()->currentCompany()->getKey();
     $trackerProjectId = mmcTrackerProject();

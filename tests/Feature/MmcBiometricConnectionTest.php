@@ -7,6 +7,8 @@ use App\Services\ZktecoConnection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\MIWorkflowTestCase;
 
 pest()->extend(MIWorkflowTestCase::class);
@@ -108,6 +110,7 @@ it('keeps attendance viewing and syncing within MMC HR', function (string $role,
     $this->signInMI($this->miUser($role, $company));
     $this->put(route('hr.attendance.prefixes.update'))->assertForbidden();
     $this->get(route('hr.attendance.index'))->assertForbidden();
+    $this->get(route('hr.attendance.export'))->assertForbidden();
     $this->post(route('hr.attendance.sync'))->assertForbidden();
     $this->assertDatabaseCount('mmc_attendance_syncs', 0);
 })->with([['user', 'MMC'], ['HR', 'MI']]);
@@ -158,6 +161,49 @@ it('filters attendance by employee name before pagination', function () {
 
     $this->get(route('hr.attendance.index', ['employee_name' => 'santos']))->assertOk()
         ->assertSee('Maria Santos')->assertSee('1 punches')->assertDontSee('Jose Reyes')->assertDontSee('999053');
+});
+
+it('filters attendance by configured company prefixes', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->withoutVite();
+    foreach (['100053', '200053', '300053', '999053'] as $bioId) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => $bioId, 'punched_at' => '2026-12-15 08:00:00', 'punch_code' => 0]);
+    }
+
+    $this->get(route('hr.attendance.index', ['company' => 'MMC']))->assertOk()
+        ->assertSee('1 punches')->assertSee('200053')->assertDontSee('100053')->assertDontSee('300053')->assertDontSee('999053');
+    DB::table('mmc_attendance_prefixes')->where('prefix', '200')->update(['company' => 'MPC']);
+    $this->get(route('hr.attendance.index', ['company' => 'MPC']))->assertOk()
+        ->assertSee('2 punches')->assertSee('200053')->assertSee('300053')->assertDontSee('100053');
+    $this->get(route('hr.attendance.index', ['company' => 'OTHER']))->assertSessionHasErrors('company');
+});
+
+it('downloads every matching attendance punch as an Excel workbook', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    HrEmployee::factory()->create(['full_name' => '=HYPERLINK("bad")', 'bio_id' => '200053']);
+    foreach (range(1, 31) as $day) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200053', 'punched_at' => sprintf('2026-12-%02d 08:00:00', $day), 'punch_code' => 0]);
+    }
+    DB::table('mmc_attendance_punches')->insert(['employee_id' => '100053', 'punched_at' => '2026-12-15 08:00:00', 'punch_code' => 0]);
+
+    $response = $this->get(route('hr.attendance.export', ['company' => 'MMC', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31']))
+        ->assertOk()->assertDownload('attendance-'.now('Asia/Manila')->format('Y-m-d').'.xlsx')
+        ->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    $path = tempnam(sys_get_temp_dir(), 'attendance-');
+    try {
+        file_put_contents($path, $response->streamedContent());
+        $workbook = IOFactory::createReader('Xlsx')->load($path);
+        $sheet = $workbook->getActiveSheet();
+        expect($sheet->getHighestDataRow())->toBe(32)
+            ->and($sheet->getCell('A2')->getValue())->toBe('MMC')
+            ->and($sheet->getCell('B2')->getValue())->toBe('200053')
+            ->and($sheet->getCell('D2')->getValue())->toBe('=HYPERLINK("bad")')
+            ->and($sheet->getCell('D2')->getDataType())->toBe(DataType::TYPE_STRING)
+            ->and($sheet->getCell('E32')->getValue())->toBe('2026-12-31');
+        $workbook->disconnectWorksheets();
+    } finally {
+        unlink($path);
+    }
 });
 
 it('filters attendance by configured cutoff dates including both boundary days', function () {

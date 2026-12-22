@@ -28,7 +28,7 @@
                     Save the terminal settings to start syncing.
                 @elseif ($busy)
                     {{ $latest->status === 'pending' ? 'Queued for the next minute.' : 'Importing punches from the G1…' }}
-                    <a class="text-blue-700" href="{{ route('hr.attendance.index', request()->only('bio_id', 'employee_id', 'employee_name', 'date', 'cutoff_type', 'cutoff_month', 'cutoff_year', 'start_date', 'end_date', 'page')) }}">Refresh status</a>
+                    <a class="text-blue-700" href="{{ route('hr.attendance.index', request()->only('bio_id', 'employee_id', 'employee_name', 'company', 'date', 'cutoff_type', 'cutoff_month', 'cutoff_year', 'start_date', 'end_date', 'page')) }}">Refresh status</a>
                 @elseif ($latest?->status === 'failed')
                     <span class="text-rose-700">{{ $latest->message }}</span>
                 @elseif ($latest)
@@ -61,6 +61,14 @@
                 <label>bio_ID<input name="bio_id" maxlength="24" placeholder="200053" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('bio_id') }}"></label>
                 <label>Employee ID<input name="employee_id" maxlength="40" placeholder="MMC - 053" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('employee_id') }}"></label>
                 <label>Employee name<input name="employee_name" maxlength="150" placeholder="Search name" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('employee_name') }}"></label>
+                <label>Company
+                    <select name="company" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal">
+                        <option value="">All companies</option>
+                        @foreach ($companies as $company)
+                            <option value="{{ $company }}" @selected(($filters['company'] ?? '') === $company)>{{ $company }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <label>Cutoff
                     <select name="cutoff_type" x-model="cutoffType" x-on:change="fillDates()" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal">
                         <option value="">Custom dates</option>
@@ -80,9 +88,10 @@
                 <label>Date to<input name="end_date" x-ref="endDate" x-on:change="cutoffType = ''" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal" value="{{ $filters['end_date'] ?? '' }}"></label>
                 <label>Punch date<input name="date" x-ref="punchDate" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('date') }}"></label>
                 <button class="rounded-xl bg-slate-100 px-4 py-3">Filter</button>
+                <button type="submit" formaction="{{ route('hr.attendance.export') }}" class="rounded-xl bg-blue-700 px-4 py-3 text-white hover:bg-blue-800">Download Excel</button>
                 <a class="py-3 text-blue-700" href="{{ route('hr.attendance.index') }}">Reset</a>
             </form>
-            @if ($punches->isEmpty() && request()->hasAny(['bio_id', 'employee_id', 'employee_name', 'date', 'cutoff_type', 'start_date', 'end_date', 'page']))
+            @if ($punches->isEmpty() && request()->hasAny(['bio_id', 'employee_id', 'employee_name', 'company', 'date', 'cutoff_type', 'start_date', 'end_date', 'page']))
                 <a href="{{ route('hr.attendance.index') }}" class="block px-5 pb-3 text-sm font-semibold text-blue-700">Show all punches</a>
             @endif
             @include('hr.attendance-table')

@@ -607,6 +607,7 @@ Route::middleware(['auth', 'active.user'])->group(function () {
             Route::resource('employees', HrEmployeeController::class)->except('destroy');
         });
         Route::get('/hr/attendance', [MmcAttendanceController::class, 'index'])->name('hr.attendance.index');
+        Route::get('/hr/attendance/export', [MmcAttendanceController::class, 'export'])->name('hr.attendance.export');
         Route::put('/hr/attendance/prefixes', [MmcAttendanceController::class, 'updatePrefixes'])
             ->name('hr.attendance.prefixes.update');
         Route::post('/hr/attendance/sync', [MmcAttendanceController::class, 'sync'])

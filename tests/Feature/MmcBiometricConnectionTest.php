@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\HrEmployee;
 use App\Models\MmcBiometricConnection;
 use App\Services\MmcAttendanceSync;
 use App\Services\ZktecoConnection;
@@ -16,6 +17,7 @@ beforeEach(function () {
     (require database_path('migrations/2026_12_15_084309_create_mmc_attendance_punches_table.php'))->up();
     (require database_path('migrations/2026_12_15_090637_create_mmc_attendance_prefixes_table.php'))->up();
     (require database_path('migrations/2026_12_15_091346_create_hr_employees_table.php'))->up();
+    (require database_path('migrations/2026_12_16_082201_create_hr_compliance_cutoff_settings_table.php'))->up();
 });
 
 it('returns the terminal result without flashing or saving the entered key', function (string $status) {
@@ -143,6 +145,49 @@ it('maps the first three digits and keeps each original biometric ID', function 
         ->assertSee('200053')->assertSee('MPC - 053')->assertDontSee('300053');
     $this->get(route('hr.attendance.index', ['bio_id' => '999053']))->assertOk()
         ->assertSee('Unmapped')->assertDontSee('MPC - 053</td>', false);
+});
+
+it('filters attendance by employee name before pagination', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->withoutVite();
+    HrEmployee::factory()->create(['full_name' => 'Maria Santos', 'bio_id' => '200053']);
+    HrEmployee::factory()->create(['full_name' => 'Jose Reyes', 'bio_id' => '200054']);
+    foreach (['200053', '200054', '999053'] as $bioId) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => $bioId, 'punched_at' => '2026-12-15 08:00:00', 'punch_code' => 0]);
+    }
+
+    $this->get(route('hr.attendance.index', ['employee_name' => 'santos']))->assertOk()
+        ->assertSee('Maria Santos')->assertSee('1 punches')->assertDontSee('Jose Reyes')->assertDontSee('999053');
+});
+
+it('filters attendance by configured cutoff dates including both boundary days', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->withoutVite();
+    DB::table('hr_compliance_cutoff_settings')->insert(['first_cutoff_day' => 6, 'second_cutoff_day' => 20]);
+    foreach (['2026-11-20 23:59:59', '2026-11-21 00:00:00', '2026-12-06 23:59:59', '2026-12-07 00:00:00', '2026-12-20 23:59:59', '2026-12-21 00:00:00'] as $punchedAt) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200053', 'punched_at' => $punchedAt, 'punch_code' => 0]);
+    }
+
+    $this->get(route('hr.attendance.index', ['cutoff_type' => 'first', 'cutoff_month' => 12, 'cutoff_year' => 2026]))
+        ->assertOk()->assertSee('2 punches')->assertSee('Nov 21, 2026')->assertSee('Dec 6, 2026')
+        ->assertDontSee('Dec 7, 2026');
+    $this->get(route('hr.attendance.index', ['cutoff_type' => 'second', 'cutoff_month' => 12, 'cutoff_year' => 2026]))
+        ->assertOk()->assertSee('2 punches')->assertSee('Dec 7, 2026')->assertSee('Dec 20, 2026')
+        ->assertDontSee('Dec 6, 2026')->assertDontSee('Dec 21, 2026');
+});
+
+it('filters attendance by a custom date range and rejects an invalid range', function () {
+    $this->signInMI($this->miUser('HR', 'MMC'));
+    $this->withoutVite();
+    foreach (['2026-12-05 23:59:59', '2026-12-06 00:00:00', '2026-12-20 23:59:59', '2026-12-21 00:00:00'] as $punchedAt) {
+        DB::table('mmc_attendance_punches')->insert(['employee_id' => '200053', 'punched_at' => $punchedAt, 'punch_code' => 0]);
+    }
+
+    $this->get(route('hr.attendance.index', ['start_date' => '2026-12-06', 'end_date' => '2026-12-20']))
+        ->assertOk()->assertSee('2 punches')->assertSee('Dec 6, 2026')->assertSee('Dec 20, 2026')
+        ->assertDontSee('Dec 5, 2026')->assertDontSee('Dec 21, 2026');
+    $this->get(route('hr.attendance.index', ['start_date' => '2026-12-20', 'end_date' => '2026-12-06']))
+        ->assertSessionHasErrors('end_date');
 });
 
 it('keeps assigned prefixes when invalid mappings are submitted', function (string $prefix, string $company) {

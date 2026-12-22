@@ -28,7 +28,7 @@
                     Save the terminal settings to start syncing.
                 @elseif ($busy)
                     {{ $latest->status === 'pending' ? 'Queued for the next minute.' : 'Importing punches from the G1…' }}
-                    <a class="text-blue-700" href="{{ route('hr.attendance.index', request()->only('bio_id', 'employee_id', 'date', 'page')) }}">Refresh status</a>
+                    <a class="text-blue-700" href="{{ route('hr.attendance.index', request()->only('bio_id', 'employee_id', 'employee_name', 'date', 'cutoff_type', 'cutoff_month', 'cutoff_year', 'start_date', 'end_date', 'page')) }}">Refresh status</a>
                 @elseif ($latest?->status === 'failed')
                     <span class="text-rose-700">{{ $latest->message }}</span>
                 @elseif ($latest)
@@ -40,14 +40,49 @@
             <a class="text-xs font-bold text-blue-700" href="{{ route('hr.biometric.index') }}">Connection settings</a>
         </div>
         <section class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <form class="flex flex-wrap items-end gap-3 p-5 text-xs font-semibold text-slate-700" method="GET" action="{{ route('hr.attendance.index') }}">
+            <form class="flex flex-wrap items-end gap-3 p-5 text-xs font-semibold text-slate-700" method="GET" action="{{ route('hr.attendance.index') }}"
+                  x-data="{
+                      cutoffType: @js($filters['cutoff_type'] ?? ''),
+                      cutoffMonth: @js($filters['cutoff_month'] ?? now('Asia/Manila')->month),
+                      cutoffYear: @js($filters['cutoff_year'] ?? now('Asia/Manila')->year),
+                      firstDay: @js($cutoffSettings['first_cutoff_day']),
+                      secondDay: @js($cutoffSettings['second_cutoff_day']),
+                      fillDates() {
+                          if (!this.cutoffType || !this.cutoffMonth || !this.cutoffYear) return;
+                          const date = (month, day) => new Date(Date.UTC(Number(this.cutoffYear), month, day)).toISOString().slice(0, 10);
+                          const month = Number(this.cutoffMonth) - 1;
+                          this.$refs.startDate.value = this.cutoffType === 'first'
+                              ? date(month - 1, this.secondDay + 1) : date(month, this.firstDay + 1);
+                          this.$refs.endDate.value = this.cutoffType === 'first'
+                              ? date(month, this.firstDay) : date(month, this.secondDay);
+                          this.$refs.punchDate.value = '';
+                      }
+                  }">
                 <label>bio_ID<input name="bio_id" maxlength="24" placeholder="200053" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('bio_id') }}"></label>
                 <label>Employee ID<input name="employee_id" maxlength="40" placeholder="MMC - 053" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('employee_id') }}"></label>
-                <label>Punch date<input name="date" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('date') }}"></label>
+                <label>Employee name<input name="employee_name" maxlength="150" placeholder="Search name" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('employee_name') }}"></label>
+                <label>Cutoff
+                    <select name="cutoff_type" x-model="cutoffType" x-on:change="fillDates()" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal">
+                        <option value="">Custom dates</option>
+                        <option value="first">1st cutoff</option>
+                        <option value="second">2nd cutoff</option>
+                    </select>
+                </label>
+                <label>Month
+                    <select name="cutoff_month" x-model="cutoffMonth" x-on:change="fillDates()" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal">
+                        @foreach (range(1, 12) as $month)
+                            <option value="{{ $month }}">{{ \Carbon\CarbonImmutable::create(2000, $month, 1)->format('F') }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>Year<input name="cutoff_year" x-model="cutoffYear" x-on:change="fillDates()" type="number" min="2000" max="2100" class="mt-1 block w-24 rounded-xl border-slate-200 text-sm font-normal"></label>
+                <label>Date from<input name="start_date" x-ref="startDate" x-on:change="cutoffType = ''" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal" value="{{ $filters['start_date'] ?? '' }}"></label>
+                <label>Date to<input name="end_date" x-ref="endDate" x-on:change="cutoffType = ''" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm font-normal" value="{{ $filters['end_date'] ?? '' }}"></label>
+                <label>Punch date<input name="date" x-ref="punchDate" type="date" class="mt-1 block w-full rounded-xl border-slate-200 text-sm" value="{{ request('date') }}"></label>
                 <button class="rounded-xl bg-slate-100 px-4 py-3">Filter</button>
                 <a class="py-3 text-blue-700" href="{{ route('hr.attendance.index') }}">Reset</a>
             </form>
-            @if ($punches->isEmpty() && request()->hasAny(['bio_id', 'employee_id', 'date', 'page']))
+            @if ($punches->isEmpty() && request()->hasAny(['bio_id', 'employee_id', 'employee_name', 'date', 'cutoff_type', 'start_date', 'end_date', 'page']))
                 <a href="{{ route('hr.attendance.index') }}" class="block px-5 pb-3 text-sm font-semibold text-blue-700">Show all punches</a>
             @endif
             @include('hr.attendance-table')
